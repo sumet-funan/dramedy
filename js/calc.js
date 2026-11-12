@@ -32,6 +32,13 @@ export function holdingsTakenAt(typed, now) {
 
 const byTime = (a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at);
 
+// A trade after a stock's holdings figures carries on from them, which takes its
+// share count. Without one, those figures can't move, so a sale of everything
+// would leave the stock looking held.
+export const needsShareCount = (trade, holding) => Boolean(holding)
+  && (trade.type === 'buy' || trade.type === 'sell')
+  && Date.parse(trade.occurred_at) > Date.parse(holding.updated_at);
+
 const tradeTotals = (trades) => ({
   bought: trades
     .filter((t) => t.type === 'buy')

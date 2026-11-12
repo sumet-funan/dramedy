@@ -1,6 +1,6 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './config.js';
 import {
-  BANGKOK_OFFSET_MS, holdingsTakenAt, monthOf, summarize, toCents,
+  BANGKOK_OFFSET_MS, holdingsTakenAt, monthOf, needsShareCount, summarize, toCents,
 } from './calc.js';
 import { CHECK_FIELDS, firstChecks, settleChecks } from './checks.js';
 import {
@@ -684,6 +684,58 @@ function matchesTradeFilters(tx) {
     && matchesPeriod(tx, tradePeriod());
 }
 
+// What the latest holdings figures say is held, so a sale of everything can be
+// filled in without looking it up.
+const heldShares = (ticker) => state.summary.stocks
+  .find((stock) => stock.ticker === ticker && stock.fromHolding)?.sharesHeld ?? null;
+
+function sellAllButton(ticker, input) {
+  const shares = heldShares(ticker);
+  if (!shares) return null;
+  return h('button', {
+    class: 'text-button sell-all',
+    type: 'button',
+    onClick: () => {
+      input.value = String(shares);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+  }, t('trade.sellAll', { shares: shareText(shares) }));
+}
+
+// A saved trade without a share count can be given one, which lets holdings figures
+// carry on past it.
+function sharesEditor(tx) {
+  const input = h('input', {
+    class: 'shares-input',
+    type: 'number',
+    step: 'any',
+    min: '0',
+    inputmode: 'decimal',
+    required: true,
+    placeholder: t('form.shares'),
+    'aria-label': t('form.shares'),
+  });
+
+  const save = (event) => {
+    event.preventDefault();
+    const shares = Number(input.value);
+    if (!(shares > 0 && Number.isFinite(shares))) {
+      setNotice('bad', t('csv.invalidShares', { value: input.value }));
+      render();
+      return;
+    }
+    run(() => state.store.setShares(tx.id, shares), t('trade.sharesSaved'));
+  };
+
+  const needed = needsShareCount(tx, state.holdings[tx.ticker]);
+  return h('form', { class: 'shares-edit', onSubmit: save },
+    h('p', {}, t(needed ? 'trade.needsShares' : 'trade.addShares')),
+    h('div', { class: 'shares-row' },
+      input,
+      h('button', { class: 'text-button', type: 'submit' }, t('trade.saveShares'))),
+    tx.type === 'sell' && needed && sellAllButton(tx.ticker, input));
+}
+
 function tradeRow(tx, rerender) {
   const label = [typeLabel(tx.type), tx.ticker].filter(Boolean).join(' ');
   const cents = toCents(tx.amount_usd);
@@ -709,6 +761,7 @@ function tradeRow(tx, rerender) {
     isOpen && h('div', { class: 'trade-detail' },
       showingBaht() && h('p', {}, t('trade.usdAmount', { amount: signedMoney(cents) })),
       tx.shares && h('p', {}, t('trade.shares', { shares: shareText(Number(tx.shares)) })),
+      !tx.shares && usesShares(tx.type) && sharesEditor(tx),
       tx.note && h('p', {}, tx.note),
       h('button', {
         class: 'text-button destructive',
@@ -1112,9 +1165,20 @@ const removeButton = (onClick) => h('button', {
   onClick,
 }, icon('close'));
 
+// Read from the row as it stands, because the type, ticker and date can all change.
+const rowNeedsShares = (row) => {
+  const type = fieldOf(row, 'type').value;
+  const date = fieldOf(row, 'date').value;
+  return Boolean(date) && needsShareCount(
+    { type, occurred_at: `${date}+07:00` },
+    state.holdings[tickerOf(row)],
+  );
+};
+
 function reviewRow(entry, onRemove, onChecked) {
   const hint = h('p', { class: 'holding-hint', hidden: true });
   const match = h('p', { class: 'holding-match', hidden: true });
+  const sellAll = h('div', { class: 'sell-all-slot' });
   const settle = (field) => settleRow(row, field);
 
   const refresh = () => {
@@ -1122,6 +1186,14 @@ function reviewRow(entry, onRemove, onChecked) {
     fieldOf(row, 'ticker').hidden = !needsTicker(type);
     fieldOf(row, 'shares').closest('label').hidden = !usesShares(type);
     if (!needsTicker(type)) settle('ticker');
+
+    const shares = fieldOf(row, 'shares');
+    const needed = rowNeedsShares(row);
+    shares.required = needed;
+    shares.placeholder = t(needed ? 'form.required' : 'form.optional');
+    sellAll.replaceChildren(...[
+      needed && type === 'sell' && sellAllButton(tickerOf(row), shares),
+    ].filter(Boolean));
   };
 
   const row = h('li', {
@@ -1155,7 +1227,8 @@ function reviewRow(entry, onRemove, onChecked) {
     }),
     holdingField('shares', t('form.shares'), {
       min: '0', inputmode: 'decimal', placeholder: t('form.optional'), value: entry.shares ?? '',
-    })));
+    })),
+  sellAll);
 
   settle('');
   refresh();
@@ -1287,7 +1360,10 @@ function tradeReview() {
     const results = items.map(reviewEntry).map(reviewedRow);
 
     const problems = results
-      .map(({ error }, index) => ({ error, index }))
+      .map(({ row, error }, index) => ({
+        error: error ?? (!row.shares && rowNeedsShares(items[index]) ? t('trade.needsShares') : null),
+        index,
+      }))
       .filter(({ error }) => error);
     if (problems.length > 0) {
       problems.forEach(({ error, index }) => markRow(items[index], error));
@@ -1450,6 +1526,17 @@ async function importFile(event) {
   if (errors.length > 0) {
     const more = errors.length > 3 ? t('error.more', { count: errors.length - 3 }) : '';
     setNotice('bad', t('data.importFailed', { errors: listErrors(errors), more }));
+    render();
+    return;
+  }
+
+  // Rows already saved are skipped anyway, so only new ones need a count.
+  const found = findDuplicates(rows, state.transactions);
+  const uncounted = rows.filter((row, index) => found[index]?.kind !== 'same'
+    && !row.shares && needsShareCount(row, state.holdings[row.ticker]));
+  if (uncounted.length > 0) {
+    const tickers = [...new Set(uncounted.map((row) => row.ticker))].join(', ');
+    setNotice('bad', t('data.needsShares', { tickers }));
     render();
     return;
   }

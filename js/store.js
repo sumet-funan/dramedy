@@ -91,6 +91,11 @@ export function createSupabaseStore(client, userId) {
 
     setPrices,
 
+    async setShares(id, shares) {
+      const { error } = await client.from('transactions').update({ shares }).eq('id', id);
+      if (error) throw error;
+    },
+
     async fetchPrices() {
       const { data, error } = await client.functions.invoke('market-prices');
       if (error) throw error;
@@ -255,6 +260,9 @@ export function createDemoStore({ transactions, statuses, holdings }) {
     },
     async remove(id) {
       rows = rows.filter((row) => row.id !== id);
+    },
+    async setShares(id, shares) {
+      rows = rows.map((row) => (row.id === id ? { ...row, shares } : row));
     },
     async setStatus(ticker, status) {
       chosen[ticker] = status;

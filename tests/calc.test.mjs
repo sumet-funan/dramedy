@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { holdingsTakenAt, monthOf, summarize } from '../js/calc.js';
+import {
+  holdingsTakenAt, monthOf, needsShareCount, summarize,
+} from '../js/calc.js';
 
 const tx = (occurred_at, type, ticker, amount_usd, shares = null) => ({
   occurred_at, type, ticker, amount_usd, shares,
@@ -407,4 +409,35 @@ test('a trade later in the same minute is part of minute-typed holdings', () => 
   const [stock] = summarize([buy], {}, { NOVA: holding }).stocks;
   assert.equal(stock.outdated, false);
   assert.equal(stock.sharesHeld, 2);
+});
+
+test('only buys and sells after holdings figures need a share count', () => {
+  const holding = { updated_at: '2026-02-01T03:00:00Z' };
+  const trade = (type, occurred_at) => ({ type, occurred_at });
+  assert.equal(needsShareCount(trade('sell', '2026-02-05T03:00:00Z'), holding), true);
+  assert.equal(needsShareCount(trade('buy', '2026-02-05T03:00:00Z'), holding), true);
+  assert.equal(needsShareCount(trade('sell', '2026-01-20T03:00:00Z'), holding), false);
+  assert.equal(needsShareCount(trade('dividend', '2026-02-05T03:00:00Z'), holding), false);
+  assert.equal(needsShareCount(trade('sell', '2026-02-05T03:00:00Z'), undefined), false);
+});
+
+test('selling every held share after holdings figures closes the stock', () => {
+  const holding = {
+    ticker: 'NOVA', shares: 5, total_cost_usd: 50, updated_at: '2026-02-01T03:00:00Z', current_price_usd: 12,
+  };
+  const buy = {
+    occurred_at: '2026-01-10T03:00:00Z', type: 'buy', ticker: 'NOVA', amount_usd: -50.1, shares: null,
+  };
+  const sale = (shares) => ({
+    occurred_at: '2026-02-05T03:00:00Z', type: 'sell', ticker: 'NOVA', amount_usd: 61.5, shares,
+  });
+
+  const uncounted = summarize([buy, sale(null)], {}, { NOVA: holding }).stocks[0];
+  assert.equal(uncounted.status, 'holding');
+  assert.equal(uncounted.outdated, true);
+
+  const counted = summarize([buy, sale(5)], {}, { NOVA: holding }).stocks[0];
+  assert.equal(counted.status, 'sold');
+  assert.equal(counted.sharesHeld, 0);
+  assert.equal(counted.realized, 1140);
 });
