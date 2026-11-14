@@ -94,7 +94,7 @@ export const messages = {
 
     'help.title': 'What these figures mean',
     'help.perShare.term': 'Cost per share',
-    'help.perShare.text': 'The average cost of one share.',
+    'help.perShare.text': 'What one share still held cost on average. A sale takes the oldest shares first, as Dime does.',
     'help.total.term': 'Total cost',
     'help.total.text': 'What the shares you still hold cost, without commission.',
     'help.price.term': 'Price',
@@ -125,6 +125,7 @@ export const messages = {
     'stock.oversold': 'More shares sold than bought. A buy may be missing.',
     'stock.outdated': 'A trade after these figures has no share count. Add it in Trades, or choose Fully sold if you sold them all',
     'trade.sellAll': 'Sold all ({shares})',
+    'stock.estimated': 'Cost since the last sale is worked out first in, first out, as Dime does, and can be off by commission. Update it in Holdings to match exactly',
     'trade.needsShares': 'This stock has holdings figures, so a trade after them needs its share count',
     'trade.addShares': 'No share count yet. Adding one keeps the figures exact.',
     'trade.saveShares': 'Save',
@@ -392,7 +393,7 @@ export const messages = {
 
     'help.title': 'ตัวเลขเหล่านี้หมายถึงอะไร',
     'help.perShare.term': 'ต้นทุนต่อหุ้น',
-    'help.perShare.text': 'ต้นทุนเฉลี่ยของ 1 หุ้น',
+    'help.perShare.text': 'ต้นทุนเฉลี่ยของหุ้นที่ยังถืออยู่ 1 หุ้น เวลาขายจะตัดหุ้นที่ซื้อก่อนออกก่อน เหมือน Dime',
     'help.total.term': 'ต้นทุนรวม',
     'help.total.text': 'เงินต้นของหุ้นที่ยังถืออยู่ ไม่รวมค่าคอมมิชชัน',
     'help.price.term': 'ราคา',
@@ -423,6 +424,7 @@ export const messages = {
     'stock.oversold': 'ขายมากกว่าที่ซื้อ อาจมีรายการซื้อตกหล่น',
     'stock.outdated': 'มีรายการหลังตัวเลขชุดนี้ที่ไม่มีจำนวนหุ้น เติมได้ในหน้ารายการ หรือถ้าขายหมดแล้วให้เลือก ขายหมดแล้ว',
     'trade.sellAll': 'ขายหมด ({shares} หุ้น)',
+    'stock.estimated': 'ต้นทุนหลังการขายคำนวณแบบเข้าก่อน-ออกก่อนเหมือน Dime อาจต่างจาก Dime เท่าค่าคอมมิชชัน อัปเดตในหุ้นที่ถืออยู่เพื่อให้ตรง',
     'trade.needsShares': 'หุ้นนี้มีตัวเลขหุ้นที่ถืออยู่ รายการหลังจากนั้นต้องมีจำนวนหุ้น',
     'trade.addShares': 'ยังไม่มีจำนวนหุ้น เติมเพื่อให้ตัวเลขถูกต้อง',
     'trade.saveShares': 'บันทึก',

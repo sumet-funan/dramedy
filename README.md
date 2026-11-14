@@ -30,11 +30,15 @@ npm test
 
 ## How profit is worked out
 
-- With share counts on every trade of a stock, profit uses average cost per sale.
+- With share counts on every trade of a stock, each sale takes the oldest shares
+  first (first in, first out), as Dime does.
 - Without them, profit is known only once a stock is marked fully sold: everything
   received minus everything paid, dated to the final sale.
 - The broker's holdings figures make profit exact for stocks still held. Trades
-  made after those figures carry on from them, using average cost per sale.
+  made after those figures carry on from them, first in, first out. When every
+  earlier trade has a share count, the purchases behind the figures are rebuilt so
+  a later sale takes the right ones. Cost after a sale can differ from Dime's by
+  the commission, which Dime leaves out of cost.
 - Deposits, withdrawals and currency exchanges never count as profit.
 
 ## Reading screenshots

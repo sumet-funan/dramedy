@@ -48,10 +48,13 @@ const tradeTotals = (trades) => ({
     .reduce((sum, t) => sum + toCents(t.amount_usd), 0),
 });
 
-// With share counts, profit is exact per sale using average cost.
-function applyTrades(trades, startShares = 0, startCost = 0) {
-  let shares = startShares;
-  let cost = startCost;
+const sumOf = (lots, field) => lots.reduce((sum, lot) => sum + lot[field], 0);
+
+// With share counts, profit is exact per sale. Like the broker, a sale takes the
+// oldest shares first (first in, first out), so each purchase keeps its own cost.
+// Lots hold shares and their cost in cents.
+function applyTrades(trades, startLots = []) {
+  const lots = startLots.map((lot) => ({ ...lot }));
   let oversold = false;
   const sales = [];
 
@@ -60,27 +63,53 @@ function applyTrades(trades, startShares = 0, startCost = 0) {
     const quantity = Number(trade.shares);
 
     if (trade.type === 'buy') {
-      shares += quantity;
-      cost += -amount;
+      lots.push({ shares: quantity, cost: -amount });
       continue;
     }
 
-    if (quantity > shares + EPSILON_SHARES) oversold = true;
-    const sold = Math.min(quantity, shares);
-    const soldCost = shares > 0 ? (cost / shares) * sold : 0;
-    sales.push({ month: monthOf(trade.occurred_at), cents: amount - soldCost });
-    shares -= sold;
-    cost -= soldCost;
-    if (shares < EPSILON_SHARES) {
-      shares = 0;
-      cost = 0;
+    let left = quantity;
+    let soldCost = 0;
+    while (left > EPSILON_SHARES && lots.length > 0) {
+      const lot = lots[0];
+      const taken = Math.min(left, lot.shares);
+      const part = lot.cost * (taken / lot.shares);
+      soldCost += part;
+      lot.cost -= part;
+      lot.shares -= taken;
+      left -= taken;
+      if (lot.shares < EPSILON_SHARES) lots.shift();
     }
+    if (left > EPSILON_SHARES) oversold = true;
+    sales.push({ month: monthOf(trade.occurred_at), cents: amount - soldCost });
   }
 
-  return { shares, cost, oversold, sales };
+  const shares = sumOf(lots, 'shares');
+  return shares < EPSILON_SHARES
+    ? {
+      shares: 0, cost: 0, lots: [], oversold, sales,
+    }
+    : {
+      shares, cost: sumOf(lots, 'cost'), lots, oversold, sales,
+    };
 }
 
-function averageCostResult(trades) {
+// Holdings figures say how much is held and what it cost, but not which purchases
+// are left. When every earlier trade has a share count and they add up to the same
+// shares, replaying them finds those purchases, scaled to the broker's total cost,
+// which leaves out commission. Otherwise the holding counts as one purchase.
+function lotsBehind(known, holding, startCost) {
+  const shares = Number(holding.shares);
+  if (known.length > 0 && known.every((t) => Number(t.shares) > 0)) {
+    const replay = applyTrades(known);
+    if (Math.abs(replay.shares - shares) < EPSILON_SHARES && replay.cost > 0) {
+      const scale = startCost / replay.cost;
+      return replay.lots.map((lot) => ({ shares: lot.shares, cost: lot.cost * scale }));
+    }
+  }
+  return [{ shares, cost: startCost }];
+}
+
+function tradeSharesResult(trades) {
   const { shares, cost, oversold, sales } = applyTrades(trades);
   return {
     exact: true,
@@ -129,10 +158,10 @@ function holdingResult(trades, holding) {
     ? [{ month: monthOf(lastSale.occurred_at), cents: sold + startCost - bought }]
     : [];
 
+  const rolled = carriesOn && later.length > 0;
   const { shares, cost, oversold, sales } = applyTrades(
     carriesOn ? later : [],
-    Number(holding.shares),
-    startCost,
+    rolled ? lotsBehind(known, holding, startCost) : [{ shares: Number(holding.shares), cost: startCost }],
   );
 
   if (shares === 0) {
@@ -147,7 +176,6 @@ function holdingResult(trades, holding) {
   }
 
   // Figures moved by later trades are worked out. Otherwise they stay as given.
-  const rolled = carriesOn && later.length > 0;
   const totalCost = rolled ? exactUsd(cost / 100) : Number(holding.total_cost_usd);
   const perShare = rolled ? null : holding.cost_per_share_usd ?? null;
 
@@ -173,6 +201,8 @@ function holdingResult(trades, holding) {
     unrealizedUsd: valueUsd === null ? null : exactUsd(valueUsd - totalCost),
     updatedAt: holding.updated_at,
     outdated: !carriesOn,
+    // A sale's cost can only be matched to the broker's to within commission.
+    estimated: rolled && later.some((t) => t.type === 'sell'),
     sales: [...opening, ...sales],
   };
 }
@@ -183,7 +213,7 @@ function summarizeStock(ticker, trades, chosenStatus, holding) {
 
   let result;
   if (holding) result = holdingResult(trades, holding);
-  else if (hasAllShares) result = averageCostResult(trades);
+  else if (hasAllShares) result = tradeSharesResult(trades);
   else result = cashFlowResult(trades, bought, sold, chosenStatus);
 
   const hasRealized = result.sales.length > 0;

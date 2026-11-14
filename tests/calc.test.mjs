@@ -62,7 +62,7 @@ test('a loss on a sold stock is negative and dated to its final sale', () => {
   assert.deepEqual(result.monthly, [{ month: '2026-03', cents: -4950 }]);
 });
 
-test('share counts give exact average cost profit per sale', () => {
+test('share counts make a sale take the oldest shares first', () => {
   const rows = [
     tx('2026-01-01T10:00:00Z', 'buy', 'AAA', -100, 10),
     tx('2026-01-02T10:00:00Z', 'buy', 'AAA', -200, 10),
@@ -72,8 +72,20 @@ test('share counts give exact average cost profit per sale', () => {
   assert.equal(stock.exact, true);
   assert.equal(stock.status, 'holding');
   assert.equal(stock.sharesHeld, 10);
-  assert.equal(stock.realized, 5000);
-  assert.equal(stock.costLeft, 15000);
+  assert.equal(stock.realized, 10000);
+  assert.equal(stock.costLeft, 20000);
+});
+
+test('a sale bigger than the oldest purchase takes the next one too', () => {
+  const rows = [
+    tx('2026-01-01T10:00:00Z', 'buy', 'AAA', -100, 10),
+    tx('2026-01-02T10:00:00Z', 'buy', 'AAA', -200, 10),
+    tx('2026-02-01T10:00:00Z', 'sell', 'AAA', 300, 15),
+  ];
+  const [stock] = summarize(rows).stocks;
+  assert.equal(stock.sharesHeld, 5);
+  assert.equal(stock.costLeft, 10000);
+  assert.equal(stock.realized, 10000);
 });
 
 test('share counts decide the status, ignoring a manual choice', () => {
@@ -213,7 +225,7 @@ test('a later buy adds to the holding and stays out of profit', () => {
   assert.equal(s.realized, 0);
 });
 
-test('a later sale takes average cost out and its profit is dated to the sale', () => {
+test('a later sale takes the held cost out and its profit is dated to the sale', () => {
   const s = summarize([...opening, later('sell', 48, 4)], {}, snapshot);
   const [stock] = s.stocks;
   assert.equal(stock.sharesHeld, 6);
@@ -440,4 +452,54 @@ test('selling every held share after holdings figures closes the stock', () => {
   assert.equal(counted.status, 'sold');
   assert.equal(counted.sharesHeld, 0);
   assert.equal(counted.realized, 1140);
+});
+
+test('a later sale takes the oldest purchases behind the holdings figures', () => {
+  // Bought 10 at $5 then 10 at $2; the broker lists 20 shares costing $69.
+  const rows = [
+    tx('2026-01-05T10:00:00Z', 'buy', 'MIKE', -50.2, 10),
+    tx('2026-01-20T10:00:00Z', 'buy', 'MIKE', -20.1, 10),
+    tx('2026-03-01T10:00:00Z', 'sell', 'MIKE', 31.5, 10),
+  ];
+  const holding = { MIKE: { ...held(20, 69, '2026-02-01T00:00:00Z'), ticker: 'MIKE', current_price_usd: 3 } };
+  const [stock] = summarize(rows, {}, holding).stocks;
+  // The $50.20 purchase goes first, scaled to the broker's $69 out of $70.30.
+  const left = 2010 * (6900 / 7030);
+  assert.equal(stock.sharesHeld, 10);
+  assert.equal(stock.costLeft, Math.round(left));
+  assert.equal(stock.estimated, true);
+  assert.equal(stock.outdated, false);
+});
+
+test('without counts on earlier trades, the holding sells as one purchase', () => {
+  const rows = [
+    tx('2026-01-05T10:00:00Z', 'buy', 'MIKE', -70.3),
+    tx('2026-03-01T10:00:00Z', 'sell', 'MIKE', 31.5, 10),
+  ];
+  const holding = { MIKE: { ...held(20, 69, '2026-02-01T00:00:00Z'), ticker: 'MIKE', current_price_usd: 3 } };
+  const [stock] = summarize(rows, {}, holding).stocks;
+  assert.equal(stock.costLeft, 3450);
+  assert.equal(stock.estimated, true);
+});
+
+test('a later buy goes behind the held shares, so a sale takes them first', () => {
+  const rows = [
+    tx('2026-01-05T10:00:00Z', 'buy', 'MIKE', -46),
+    tx('2026-03-01T10:00:00Z', 'buy', 'MIKE', -27, 10),
+    tx('2026-03-02T10:00:00Z', 'sell', 'MIKE', 37.5, 10),
+  ];
+  const holding = { MIKE: { ...held(10, 46, '2026-02-01T00:00:00Z'), ticker: 'MIKE' } };
+  const [stock] = summarize(rows, {}, holding).stocks;
+  assert.equal(stock.sharesHeld, 10);
+  assert.equal(stock.costLeft, 2700);
+});
+
+test('figures moved only by a buy are not marked as estimated', () => {
+  const rows = [
+    tx('2026-01-05T10:00:00Z', 'buy', 'MIKE', -46),
+    tx('2026-03-01T10:00:00Z', 'buy', 'MIKE', -27, 10),
+  ];
+  const holding = { MIKE: { ...held(10, 46, '2026-02-01T00:00:00Z'), ticker: 'MIKE' } };
+  const [stock] = summarize(rows, {}, holding).stocks;
+  assert.equal(stock.estimated, false);
 });

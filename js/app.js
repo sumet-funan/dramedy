@@ -591,6 +591,7 @@ function stockRow(stock) {
         icon('alert'), t('stock.oversold')),
       stock.outdated && h('span', { class: 'row-warning' },
         icon('alert'), t('stock.outdated')),
+      stock.estimated && h('span', { class: 'row-subtitle' }, t('stock.estimated')),
       stock.fromHolding && state.unknownTickers.has(stock.ticker) && h('span', { class: 'row-warning' },
         icon('alert'), t('stock.unknown')),
       usesTradeShares
