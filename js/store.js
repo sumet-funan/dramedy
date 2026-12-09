@@ -5,12 +5,40 @@ import { DUPLICATE_ROW, findDuplicates, sharesToFill } from './duplicates.js';
 
 const PAGE_SIZE = 1000;
 const IMPORT_CHUNK = 200;
-const CONFLICT_COLUMNS = 'user_id,occurred_at,type,ticker,amount_usd';
+const CONFLICT_COLUMNS = 'portfolio_id,occurred_at,type,ticker,amount_usd';
+const STOCK_CONFLICT = 'portfolio_id,ticker';
 const DEMO_USD_THB = 31.75;
 // The demo's market knows any ticker of up to four letters.
 const DEMO_LISTED = /^[A-Z]{1,4}$/;
 
-export function createSupabaseStore(client, userId) {
+// An account keeps one or more portfolios, and every trade, holding and status
+// belongs to one of them. Each store reads and writes a single portfolio.
+export function createSupabaseAccount(client, userId) {
+  return {
+    async portfolios() {
+      const { data, error } = await client.from('portfolios')
+        .select('id, name, is_main').order('created_at');
+      if (error) throw error;
+      return data;
+    },
+    async addPortfolio(name, isMain = false) {
+      const { data, error } = await client.from('portfolios')
+        .insert({ name, is_main: isMain, user_id: userId }).select('id, name, is_main').single();
+      if (error) throw error;
+      return data;
+    },
+    async renamePortfolio(id, name) {
+      const { error } = await client.from('portfolios').update({ name }).eq('id', id);
+      if (error) throw error;
+    },
+    storeFor: (portfolioId) => createSupabaseStore(client, userId, portfolioId),
+  };
+}
+
+function createSupabaseStore(client, userId, portfolioId) {
+  const owner = { user_id: userId, portfolio_id: portfolioId };
+
+  // A price belongs to the stock, so it updates the stock in every portfolio.
   async function setPrices(prices) {
     const price_updated_at = new Date().toISOString();
     const results = await Promise.all(prices.map(({ ticker, price }) => client
@@ -27,6 +55,7 @@ export function createSupabaseStore(client, userId) {
       const { data, error } = await client
         .from('transactions')
         .select('id, occurred_at, type, ticker, amount_usd, shares, note')
+        .eq('portfolio_id', portfolioId)
         .order('occurred_at', { ascending: false })
         .order('id')
         .range(from, from + PAGE_SIZE - 1);
@@ -51,9 +80,10 @@ export function createSupabaseStore(client, userId) {
     async load() {
       const transactions = await loadTransactions();
       const [statusResult, holdingResult] = await Promise.all([
-        client.from('stock_status').select('ticker, status'),
+        client.from('stock_status').select('ticker, status').eq('portfolio_id', portfolioId),
         client.from('holdings')
-          .select('ticker, shares, total_cost_usd, cost_per_share_usd, updated_at, current_price_usd, price_updated_at'),
+          .select('ticker, shares, total_cost_usd, cost_per_share_usd, updated_at, current_price_usd, price_updated_at')
+          .eq('portfolio_id', portfolioId),
       ]);
       if (statusResult.error) throw statusResult.error;
       if (holdingResult.error) throw holdingResult.error;
@@ -65,7 +95,7 @@ export function createSupabaseStore(client, userId) {
     },
 
     async add(row) {
-      const { error } = await client.from('transactions').insert({ ...row, user_id: userId });
+      const { error } = await client.from('transactions').insert({ ...row, ...owner });
       if (error) throw error;
     },
 
@@ -76,15 +106,16 @@ export function createSupabaseStore(client, userId) {
 
     async setStatus(ticker, status) {
       const { error } = await client.from('stock_status').upsert({
-        user_id: userId,
+        ...owner,
         ticker,
         status,
         updated_at: new Date().toISOString(),
-      });
+      }, { onConflict: STOCK_CONFLICT });
       if (error) throw error;
 
       if (status === 'sold') {
-        const removal = await client.from('holdings').delete().eq('ticker', ticker);
+        const removal = await client.from('holdings').delete()
+          .eq('portfolio_id', portfolioId).eq('ticker', ticker);
         if (removal.error) throw removal.error;
       }
     },
@@ -133,15 +164,16 @@ export function createSupabaseStore(client, userId) {
             shares,
             total_cost_usd,
             cost_per_share_usd: cost_per_share_usd ?? null,
-            user_id: userId,
+            ...owner,
             updated_at: partial ? now : takenAt,
           })),
+          { onConflict: STOCK_CONFLICT },
         );
         if (saved.error) throw saved.error;
 
         const marked = await client.from('stock_status').upsert(figures.map(({ ticker }) => ({
-          ticker, status: 'holding', user_id: userId, updated_at: now,
-        })));
+          ticker, status: 'holding', ...owner, updated_at: now,
+        })), { onConflict: STOCK_CONFLICT });
         if (marked.error) throw marked.error;
       }
 
@@ -156,7 +188,7 @@ export function createSupabaseStore(client, userId) {
     async importRows(rows) {
       let added = 0;
       for (let i = 0; i < rows.length; i += IMPORT_CHUNK) {
-        const chunk = rows.slice(i, i + IMPORT_CHUNK).map((row) => ({ ...row, user_id: userId }));
+        const chunk = rows.slice(i, i + IMPORT_CHUNK).map((row) => ({ ...row, ...owner }));
         const { data, error } = await client
           .from('transactions')
           .upsert(chunk, { onConflict: CONFLICT_COLUMNS, ignoreDuplicates: true })
@@ -175,13 +207,13 @@ export function createSupabaseStore(client, userId) {
 
       if (holdings.length > 0) {
         const { error } = await client.from('holdings')
-          .upsert(holdings.map((row) => ({ ...row, user_id: userId })));
+          .upsert(holdings.map((row) => ({ ...row, ...owner })), { onConflict: STOCK_CONFLICT });
         if (error) throw error;
       }
       if (statuses.length > 0) {
         const updated_at = new Date().toISOString();
         const { error } = await client.from('stock_status')
-          .upsert(statuses.map((row) => ({ ...row, user_id: userId, updated_at })));
+          .upsert(statuses.map((row) => ({ ...row, ...owner, updated_at })), { onConflict: STOCK_CONFLICT });
         if (error) throw error;
       }
       return imported;
@@ -190,6 +222,27 @@ export function createSupabaseStore(client, userId) {
 }
 
 // Keeps everything in memory, so nothing a demo visitor does is ever saved.
+export function createDemoAccount(demoData) {
+  const list = [{ id: 'main', name: 'พอร์ตหลัก', is_main: true }];
+  const stores = { main: createDemoStore(demoData) };
+  let nextId = 1;
+  return {
+    async portfolios() {
+      return list.map((portfolio) => ({ ...portfolio }));
+    },
+    async addPortfolio(name) {
+      const portfolio = { id: `demo-${nextId++}`, name, is_main: false };
+      list.push(portfolio);
+      stores[portfolio.id] = createDemoStore({ transactions: [], statuses: {}, holdings: {} });
+      return { ...portfolio };
+    },
+    async renamePortfolio(id, name) {
+      list.find((portfolio) => portfolio.id === id).name = name;
+    },
+    storeFor: (id) => stores[id],
+  };
+}
+
 export function createDemoStore({ transactions, statuses, holdings }) {
   let rows = [...transactions];
   const chosen = { ...statuses };

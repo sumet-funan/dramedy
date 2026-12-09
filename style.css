@@ -1462,3 +1462,15 @@ label.row:focus-within {
   color: var(--ink);
   font: inherit;
 }
+
+/* Portfolios */
+.portfolio-select {
+  margin: -6px 0 14px;
+  font-weight: 600;
+}
+
+.portfolio-target {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tint);
+}

@@ -18,7 +18,7 @@ import {
 } from './i18n.js';
 import { icon } from './icons.js';
 import { readTradeImages } from './ocr.js';
-import { createDemoStore, createSupabaseStore } from './store.js';
+import { createDemoAccount, createSupabaseAccount } from './store.js';
 import { newTickers, tickerLines } from './ticker-check.js';
 import { matchesPeriod, periodOptions, settlePeriod } from './trade-filter.js';
 import { readTradeRows } from './trade-screen.js';
@@ -91,6 +91,9 @@ const state = {
   summary: null,
   notice: null,
   animate: true,
+  account: null,
+  portfolios: [],
+  portfolioId: null,
   currency: savedCurrency(),
   rate: savedRate(),
   unknownTickers: new Set(),
@@ -200,6 +203,9 @@ function describeError(error) {
 // Nothing of one account may carry over to whoever signs in next.
 function clearAccount() {
   Object.assign(state, {
+    account: null,
+    portfolios: [],
+    portfolioId: null,
     store: null,
     email: '',
     view: 'overview',
@@ -262,6 +268,91 @@ async function pickCurrency(currency) {
   render();
   if (showingBaht()) freshenRate();
 }
+
+const PORTFOLIO_NAME_LENGTH = 40;
+const currentPortfolio = () => state.portfolios.find((item) => item.id === state.portfolioId);
+
+// What is being looked at in one portfolio means nothing in another. Drafts stay,
+// and the Add page says which portfolio they would be saved to.
+function usePortfolio(id) {
+  Object.assign(state, {
+    portfolioId: id,
+    store: state.account.storeFor(id),
+    stockFilter: 'all',
+    tradeSearch: '',
+    tradeType: '',
+    tradeYear: '',
+    tradeMonth: '',
+    tradeDay: '',
+    openTrade: null,
+    unknownTickers: new Set(),
+  });
+}
+
+// Every account has a main portfolio, which opens first.
+async function openAccount(account) {
+  state.account = account;
+  let list = await account.portfolios();
+  if (!list.some((item) => item.is_main)) {
+    await account.addPortfolio(t('portfolio.mainName'), true);
+    list = await account.portfolios();
+  }
+  state.portfolios = list;
+  usePortfolio(list.find((item) => item.is_main).id);
+  await refresh();
+}
+
+function switchPortfolio(id) {
+  usePortfolio(id);
+  state.animate = true;
+  run(async () => {}, t('portfolio.switched', { name: currentPortfolio().name }));
+}
+
+function askPortfolioName(current = '') {
+  const typed = prompt(t('portfolio.namePrompt'), current);
+  const name = typed?.trim() ?? '';
+  if (!name) return null;
+  if (name.length > PORTFOLIO_NAME_LENGTH) {
+    setNotice('bad', t('portfolio.tooLong'));
+    render();
+    return null;
+  }
+  return name;
+}
+
+function addPortfolio() {
+  const name = askPortfolioName();
+  if (!name) return;
+  run(async () => {
+    const created = await state.account.addPortfolio(name);
+    state.portfolios = await state.account.portfolios();
+    usePortfolio(created.id);
+  }, t('portfolio.added', { name }));
+}
+
+function renamePortfolio(portfolio) {
+  const name = askPortfolioName(portfolio.name);
+  if (!name || name === portfolio.name) return;
+  run(async () => {
+    await state.account.renamePortfolio(portfolio.id, name);
+    state.portfolios = await state.account.portfolios();
+  }, t('portfolio.renamed', { name }));
+}
+
+// Shown on every page, so it's always clear whose figures these are.
+function portfolioSwitch() {
+  return h('select', {
+    class: 'pill-select portfolio-select',
+    'aria-label': t('portfolio.label'),
+    onChange: (event) => switchPortfolio(event.target.value),
+  }, state.portfolios.map((item) => h('option', {
+    value: item.id,
+    selected: item.id === state.portfolioId,
+  }, item.name)));
+}
+
+const saveTarget = () => h('p', { class: 'portfolio-target' },
+  t('portfolio.saveTo', { name: currentPortfolio()?.name ?? '' }));
 
 async function refresh() {
   const { transactions, statuses, holdings } = await state.store.load();
@@ -346,6 +437,7 @@ function render() {
       h('h1', { class: 'large-title' }, title),
       isDemo && h('span', { class: 'badge' }, t('demo')),
       h('div', { class: 'title-switches' }, currencySwitch(), languageSwitch(render))),
+    state.portfolios.length > 0 && portfolioSwitch(),
     showingBaht() && RATE_NOTE_VIEWS.includes(view.id) && rateNote(),
     view.render());
   state.animate = false;
@@ -617,12 +709,12 @@ function syncPrices(event) {
     rememberRate(usdThb);
     // Kept until the page closes, because a ticker's name isn't saved anywhere.
     state.unknownTickers = new Set(missing.filter((ticker) => held.has(ticker)));
-    const changes = Object.entries(prices)
-      .filter(([ticker]) => held.has(ticker))
-      .map(([ticker, price]) => ({ ticker, price }));
+    // Prices come for every portfolio of the account, and each saved price updates
+    // the stock wherever it's held.
+    const changes = Object.entries(prices).map(([ticker, price]) => ({ ticker, price }));
     if (changes.length === 0) throw new Error(t('sync.none'));
     await state.store.setPrices(changes);
-    return { updated: changes.length, failed: failed.filter((ticker) => held.has(ticker)) };
+    return { updated: changes.length, failed };
   }, ({ updated, failed }) => [
     plural('sync.done', updated),
     failed.length > 0 && t('sync.missed', { tickers: failed.join(', ') }),
@@ -1029,6 +1121,7 @@ function formRow(label, control) {
 
 function renderAdd() {
   return h('div', { class: 'stack' },
+    saveTarget(),
     segmented(t('add.label'), ADD_MODES, state.addMode, (mode) => t(`add.${mode}`), (mode) => {
       state.addMode = mode;
     }),
@@ -1476,15 +1569,18 @@ function saveFile(prefix, extension, text, type) {
   setTimeout(() => URL.revokeObjectURL(link.href), DOWNLOAD_WINDOW_MS);
 }
 
+// File names can't hold some characters, and a portfolio name can.
+const fileName = (prefix) => `${prefix}-${(currentPortfolio()?.name ?? '').replace(/[\\/:*?"<>|\s]+/g, '-')}`;
+
 function downloadExport() {
-  saveFile('dramedy-trades', 'csv', toCsv(state.transactions), 'text/csv');
+  saveFile(fileName('dramedy-trades'), 'csv', toCsv(state.transactions), 'text/csv');
   setNotice('good', t('data.exported', { count: state.transactions.length }));
   render();
 }
 
 function downloadBackup() {
   const backup = toBackup(state, new Date().toISOString());
-  saveFile('dramedy-backup', 'json', backup, 'application/json');
+  saveFile(fileName('dramedy-backup'), 'json', backup, 'application/json');
   setNotice('good', t('data.backedUp', {
     trades: state.transactions.length,
     holdings: Object.keys(state.holdings).length,
@@ -1810,8 +1906,29 @@ function passwordForm() {
     h('button', { class: 'row row-button action', type: 'submit' }, t('password.save'))));
 }
 
+function portfolioList() {
+  return section(t('portfolio.title'), h('div', { class: 'card' },
+    state.portfolios.map((item) => h('div', { class: 'row' },
+      h('span', { class: 'row-main' },
+        h('span', { class: 'row-title' }, item.name),
+        h('span', { class: 'row-subtitle' }, [
+          item.is_main && t('portfolio.main'),
+          item.id === state.portfolioId && t('portfolio.showing'),
+        ].filter(Boolean).join(' · '))),
+      h('button', {
+        class: 'text-button',
+        type: 'button',
+        onClick: () => renamePortfolio(item),
+      }, t('portfolio.rename')))),
+    h('button', { class: 'row row-button action', type: 'button', onClick: addPortfolio },
+      t('portfolio.add'))),
+  t('portfolio.footer'));
+}
+
 function renderMore() {
   return h('div', { class: 'stack' },
+    portfolioList(),
+    saveTarget(),
     section(t('data.title'), h('div', { class: 'card' },
       h('label', { class: 'row row-button' },
         h('span', { class: 'row-icon' }, icon('import')),
@@ -1909,9 +2026,8 @@ function renderLogin(message, typedEmail = '') {
 
 async function openApp(session) {
   state.email = session.user.email;
-  state.store = createSupabaseStore(state.client, session.user.id);
   try {
-    await refresh();
+    await openAccount(createSupabaseAccount(state.client, session.user.id));
     state.animate = true;
     render();
     if (showingBaht()) freshenRate();
@@ -1928,8 +2044,7 @@ async function start() {
   window.addEventListener('scroll', updateNavbar, { passive: true });
 
   if (isDemo) {
-    state.store = createDemoStore(demoData);
-    await refresh();
+    await openAccount(createDemoAccount(demoData));
     render();
     if (showingBaht()) freshenRate();
     return;

@@ -101,6 +101,15 @@ changes how figures are shown, at the latest market rate from the same function
 figure × that one rate, so it isn't what the money cost in baht on the day, and it
 isn't Dime's rate. The holding figures stay exact in USD beside the baht ones.
 
+## Portfolios
+
+Each account can keep more than one portfolio, and sees only its own. What an
+account had before became its main portfolio, which opens first. Trades, holdings,
+statuses, duplicate checks, new-ticker checks, backups and exports belong to the
+portfolio being shown, whose name stays on screen and on the Add page. Syncing
+prices updates a stock in every portfolio of the account. Portfolios can be added
+and renamed in More, but not deleted or merged there.
+
 ## Database
 
 Schema and access rules are in `supabase/migrations`.

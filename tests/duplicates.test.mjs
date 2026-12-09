@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fillsShares, findDuplicates, sharesToFill } from '../js/duplicates.js';
-import { createDemoStore } from '../js/store.js';
+import { createDemoAccount, createDemoStore } from '../js/store.js';
 
 const trade = (occurred_at, fields = {}) => ({
   id: occurred_at,
@@ -160,4 +160,16 @@ test('restoring a backup merges trades and replaces holdings and statuses', asyn
   assert.equal(transactions.length, 1);
   assert.equal(holdings.AAAA.shares, 30);
   assert.equal(statuses.BBBB, 'sold');
+});
+
+test('each demo portfolio keeps its own trades', async () => {
+  const account = createDemoAccount({ transactions: [], statuses: {}, holdings: {} });
+  const extra = await account.addPortfolio('Side');
+  const row = {
+    occurred_at: '2026-02-03T03:00:00.000Z', type: 'deposit', ticker: '', amount_usd: 15.5, shares: null, note: null,
+  };
+  await account.storeFor(extra.id).add(row);
+  assert.equal((await account.storeFor(extra.id).load()).transactions.length, 1);
+  assert.equal((await account.storeFor('main').load()).transactions.length, 0);
+  assert.deepEqual((await account.portfolios()).map((item) => item.name), ['พอร์ตหลัก', 'Side']);
 });

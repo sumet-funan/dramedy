@@ -36,7 +36,8 @@ async function heldTickers(authorization: string): Promise<string[] | null> {
   });
   if (!response.ok) return null;
   const rows: { ticker: string }[] = await response.json();
-  return rows.map((row) => row.ticker);
+  // A stock held in more than one portfolio is asked about once.
+  return [...new Set(rows.map((row) => row.ticker))];
 }
 
 async function marketMeta(symbol: string): Promise<Lookup> {
