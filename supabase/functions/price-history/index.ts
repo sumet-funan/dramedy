@@ -63,7 +63,8 @@ Deno.serve(async (request) => {
   try {
     const [stock, index] = await Promise.all([
       history(ticker.replaceAll('.', '-'), period),
-      history(INDEX_SYMBOL, period),
+      // Without the index the page still shows the stock and says RS wasn't found.
+      history(INDEX_SYMBOL, period).catch(() => 'missing' as const),
     ]);
     // A symbol priced in another currency is listed outside the US.
     if (stock === 'missing' || stock.currency !== 'USD' || stock.bars.length === 0) {
