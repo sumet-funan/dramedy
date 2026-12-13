@@ -16,7 +16,8 @@ import { DUPLICATE_ROW, fillsShares, findDuplicates } from './duplicates.js';
 import {
   LANGUAGES, applyLanguage, currentLanguage, plural, setLanguage, t,
 } from './i18n.js';
-import { icon } from './icons.js';
+import { icon, svg } from './icons.js';
+import { analyzeMiller, FACTORS, MILLER } from './miller.js';
 import { readTradeImages } from './ocr.js';
 import { createDemoAccount, createSupabaseAccount } from './store.js';
 import { newTickers, tickerLines } from './ticker-check.js';
@@ -39,13 +40,27 @@ const TYPE_GLYPHS = {
   fx_out: '⇄',
 };
 
+// Add opens from the + button instead of the tab bar, which keeps to five tabs.
 const VIEWS = [
   { id: 'overview', render: renderOverview },
   { id: 'stocks', render: renderStocks },
   { id: 'trades', render: renderTrades },
-  { id: 'add', render: renderAdd },
+  { id: 'analyze', render: renderAnalyze },
   { id: 'more', render: renderMore },
+  { id: 'add', render: renderAdd, hidden: true },
 ];
+
+// Each way of judging a stock. More can be added here, each with its own scoring
+// module, and the analysis page lets the viewer pick between them.
+const ANALYSES = [
+  { id: 'miller', run: analyzeMiller },
+];
+const ANALYSIS_TICKER = /^[A-Z0-9.-]{1,10}$/;
+// Filings change a few times a year, so figures fetched today are kept for a day.
+const FUNDAMENTALS_KEPT_MS = 24 * 3600 * 1000;
+const FUNDAMENTALS_KEY = 'dramedy-fundamentals:';
+const SOURCES_SHOWN = 6;
+const CHART_YEARS = 10;
 
 const STOCK_FILTERS = ['all', 'review', 'holding', 'sold'];
 const HELP_TERMS = [
@@ -97,6 +112,10 @@ const state = {
   currency: savedCurrency(),
   rate: savedRate(),
   unknownTickers: new Set(),
+  analysisMethod: 'miller',
+  analysisTicker: '',
+  analysis: null,
+  analyzing: false,
 };
 
 // Builds elements with textContent only, so imported text can never become markup.
@@ -418,7 +437,7 @@ function rateNote() {
 
 function tabBar() {
   return h('nav', { class: 'tabbar', 'aria-label': t('sections') },
-    VIEWS.map((item) => h('button', {
+    VIEWS.filter((item) => !item.hidden).map((item) => h('button', {
       type: 'button',
       class: 'tab',
       'aria-current': item.id === state.view ? 'page' : null,
@@ -449,6 +468,12 @@ function render() {
       role: notice.kind === 'bad' ? 'alert' : 'status',
     }, icon(notice.kind === 'bad' ? 'alert' : 'check'), h('span', {}, notice.text)),
     main,
+    view.id !== 'add' && h('button', {
+      class: 'fab',
+      type: 'button',
+      'aria-label': t('tab.add'),
+      onClick: () => goTo('add'),
+    }, icon('plus')),
     tabBar(),
   ].filter(Boolean));
   updateNavbar();
@@ -688,7 +713,12 @@ function stockRow(stock) {
         icon('alert'), t('stock.unknown')),
       usesTradeShares
         ? h('span', { class: 'row-subtitle' }, t('stock.fromShares'))
-        : statusPicker(stock)),
+        : statusPicker(stock),
+      h('button', {
+        class: 'link-button',
+        type: 'button',
+        onClick: () => openAnalysis(stock.ticker),
+      }, icon('analyze'), t('analysis.open'))),
     h('div', { class: 'row-end' }, stockAmounts(stock)));
 }
 
@@ -1923,6 +1953,323 @@ function portfolioList() {
     h('button', { class: 'row row-button action', type: 'button', onClick: addPortfolio },
       t('portfolio.add'))),
   t('portfolio.footer'));
+}
+
+// Analysis. Figures come from the company's own filings through the server, and a
+// figure that wasn't reported shows as not found instead of being guessed.
+
+function keptFundamentals(ticker) {
+  if (isDemo) return null;
+  try {
+    const kept = JSON.parse(localStorage.getItem(FUNDAMENTALS_KEY + ticker));
+    return kept && Date.now() - Date.parse(kept.data.fetchedAt) < FUNDAMENTALS_KEPT_MS ? kept.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepFundamentals(ticker, data) {
+  if (isDemo || !data.fetchedAt) return;
+  try {
+    localStorage.setItem(FUNDAMENTALS_KEY + ticker, JSON.stringify({ data }));
+  } catch {
+    // A full or blocked storage only means asking the server again next time.
+  }
+}
+
+async function startAnalysis(typed, fresh = false) {
+  const ticker = typed.trim().toUpperCase();
+  state.analysisTicker = ticker;
+  if (!ANALYSIS_TICKER.test(ticker)) {
+    setNotice('bad', t('analysis.badTicker'));
+    render();
+    return;
+  }
+  state.analyzing = true;
+  state.analysis = null;
+  render();
+  try {
+    const data = (!fresh && keptFundamentals(ticker)) || await state.store.fetchFundamentals(ticker);
+    if (data?.error) throw new Error(data.error);
+    keepFundamentals(ticker, data);
+    state.analysis = { ticker, data };
+  } catch (error) {
+    state.analysis = { ticker, error: describeError(error) };
+  }
+  state.analyzing = false;
+  if (state.view === 'analyze') render();
+}
+
+function openAnalysis(ticker) {
+  goTo('analyze');
+  startAnalysis(ticker);
+}
+
+const percentText = (value) => `${(value * 100).toFixed(1)}%`;
+// Reported per-share figures are shown with every digit they came with.
+const perShareText = (value) => `$${value.toLocaleString('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+})}`;
+const yearOf = (end) => end.slice(0, 4);
+const scoreText = (score) => score.toFixed(1);
+const scoreTone = (score) => (score >= 7 ? 'good' : score >= 4 ? 'fair' : 'poor');
+
+function analysisForm() {
+  const input = h('input', {
+    name: 'ticker',
+    value: state.analysisTicker,
+    placeholder: 'KO',
+    autocapitalize: 'characters',
+    autocomplete: 'off',
+    spellcheck: 'false',
+    enterkeyhint: 'go',
+    onInput: (event) => {
+      state.analysisTicker = event.target.value;
+    },
+  });
+  const held = state.summary.stocks
+    .filter((stock) => stock.status === 'holding')
+    .map((stock) => stock.ticker);
+
+  return h('form', {
+    class: 'stack analysis-form',
+    onSubmit: (event) => {
+      event.preventDefault();
+      startAnalysis(input.value);
+    },
+  },
+  h('div', { class: 'card' }, formRow(t('analysis.ticker'), input)),
+  held.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': t('analysis.held') },
+    held.map((ticker) => h('button', {
+      class: 'chip',
+      type: 'button',
+      'aria-pressed': ticker === state.analysis?.ticker ? 'true' : 'false',
+      onClick: () => startAnalysis(ticker),
+    }, ticker))),
+  h('button', { class: 'capsule wide', type: 'submit', disabled: state.analyzing },
+    state.analyzing ? t('analysis.loading') : t('analysis.run')));
+}
+
+function scoreRing(total) {
+  const radius = 42;
+  const length = 2 * Math.PI * radius;
+  const filled = total === null ? 0 : (total / 10) * length;
+  return svg('svg', {
+    class: `score-ring ${total === null ? 'none' : scoreTone(total)}`,
+    viewBox: '0 0 100 100',
+    'aria-hidden': 'true',
+  },
+  svg('circle', { class: 'ring-track', cx: 50, cy: 50, r: radius }),
+  svg('circle', {
+    class: 'ring-fill',
+    cx: 50,
+    cy: 50,
+    r: radius,
+    'stroke-dasharray': `${filled} ${length}`,
+    transform: 'rotate(-90 50 50)',
+  }),
+  svg('text', { class: 'ring-score', x: 50, y: 52 }, total === null ? '–' : scoreText(total)),
+  svg('text', { class: 'ring-out-of', x: 50, y: 70 }, '/10'));
+}
+
+function scoreCard(result) {
+  const { total, used } = result;
+  const verdict = total === null
+    ? t('analysis.tooFew', { used, all: FACTORS.length, fewest: MILLER.fewestFactors })
+    : t(`analysis.verdict.${scoreTone(total)}`);
+  return h('div', { class: 'card score-card' },
+    scoreRing(total),
+    h('div', { class: 'score-text' },
+      h('span', { class: 'tile-label' }, t('analysis.total')),
+      h('span', { class: 'score-verdict' }, verdict),
+      h('span', { class: 'row-subtitle' }, t('analysis.used', { used, all: FACTORS.length }))));
+}
+
+function safetyReason(factor) {
+  const parts = factor.readings.map((reading) => {
+    if (reading.loss) return t(`analysis.safety.${reading.kind}Loss`);
+    return t(`analysis.safety.${reading.kind}`, { percent: percentText(reading.ratio) });
+  });
+  return `${parts.join(' · ')} → ${t(`analysis.band.${factor.band}`)}`;
+}
+
+function factorReason(factor, price) {
+  if (factor.score === null) return t('analysis.notFound');
+  switch (factor.id) {
+    case 'yield':
+      return t('analysis.yield.reason', {
+        dps: perShareText(factor.dps), year: yearOf(factor.end), price: priceText(price), percent: percentText(factor.value),
+      });
+    case 'growth':
+      return t('analysis.growth.reason', {
+        from: perShareText(factor.from), to: perShareText(factor.to), years: factor.years, percent: percentText(factor.value),
+      });
+    case 'yieldGrowth':
+      return t('analysis.yieldGrowth.reason', {
+        percent: percentText(factor.value), target: percentText(MILLER.yieldGrowth[1]),
+      });
+    case 'safety':
+      return safetyReason(factor);
+    case 'debt':
+      if (factor.negativeEquity) return t('analysis.debt.negative');
+      return t(factor.kind === 'noncurrent' ? 'analysis.debt.noncurrent' : 'analysis.debt.reason', {
+        ratio: factor.value.toFixed(2), date: factor.end,
+      });
+    case 'consistency':
+      return t('analysis.consistency.reason', {
+        good: factor.good, years: factor.years, cuts: factor.cuts, losses: factor.losses,
+      });
+    default:
+      return '';
+  }
+}
+
+function factorRow(factor, price) {
+  const meter = h('span', { class: `meter-fill ${factor.score === null ? '' : scoreTone(factor.score)}` });
+  meter.style.width = `${((factor.score ?? 0) / 10) * 100}%`;
+  return h('li', { class: 'row factor-row' },
+    h('div', { class: 'row-main' },
+      h('span', { class: 'row-title' }, t(`analysis.factor.${factor.id}`)),
+      h('span', { class: 'meter', 'aria-hidden': 'true' }, meter),
+      h('span', { class: `row-subtitle${factor.score === null ? ' missing' : ''}` }, factorReason(factor, price))),
+    h('span', { class: 'row-amount factor-score' },
+      factor.score === null ? '–' : scoreText(factor.score), h('small', {}, '/10')));
+}
+
+// Bars of the dividend per share each fiscal year, with the share of earnings paid
+// out written under each bar in the colour of its safety band.
+function dividendChart(payout) {
+  const shown = payout.slice(-CHART_YEARS);
+  if (shown.length === 0) return h('div', { class: 'card card-note' }, t('analysis.notFound'));
+
+  const width = 360;
+  const height = 230;
+  const top = 26;
+  const base = 170;
+  const slot = width / shown.length;
+  const barWidth = Math.min(28, slot * 0.6);
+  const largest = Math.max(...shown.map((item) => item.dps), 0.0001);
+
+  const chart = svg('svg', {
+    class: 'dividend-chart',
+    viewBox: `0 0 ${width} ${height}`,
+    role: 'img',
+    'aria-label': shown.map((item) => `${yearOf(item.end)}: ${perShareText(item.dps)}, ${payoutLabel(item)}`).join('; '),
+  },
+  svg('line', { class: 'chart-base', x1: 0, x2: width, y1: base, y2: base }),
+  shown.map((item, index) => {
+    const x = slot * index + slot / 2;
+    const barHeight = ((base - top) * item.dps) / largest;
+    return svg('g', {},
+      svg('rect', {
+        class: `chart-bar ${item.band ?? 'unknown'}`,
+        x: x - barWidth / 2,
+        y: base - barHeight,
+        width: barWidth,
+        height: Math.max(barHeight, 1),
+        rx: 4,
+      }),
+      svg('text', { class: 'chart-value', x, y: base - barHeight - 6 }, item.dps.toFixed(2)),
+      svg('text', { class: 'chart-year', x, y: base + 16 }, `'${yearOf(item.end).slice(2)}`),
+      svg('text', { class: `chart-payout ${item.band ?? 'unknown'}`, x, y: base + 34 }, payoutLabel(item, true)));
+  }),
+  svg('text', { class: 'chart-axis', x: 0, y: height - 6 }, t('analysis.chart.axis')));
+
+  return h('div', { class: 'card chart-card' },
+    chart,
+    h('ul', { class: 'legend' }, ['safe', 'watch', 'risky', 'unknown'].map((band) => h('li', {},
+      h('span', { class: `swatch ${band}`, 'aria-hidden': 'true' }),
+      t(`analysis.legend.${band}`, {
+        safe: percentText(MILLER.payoutSafe), risky: percentText(MILLER.payoutRisky),
+      })))));
+}
+
+function payoutLabel(item, short = false) {
+  if (item.loss) return t('analysis.chart.loss');
+  if (item.ratio === null) return short ? '–' : t('analysis.notFound');
+  return `${Math.round(item.ratio * 100)}%`;
+}
+
+function sourceList(data) {
+  const filings = new Map();
+  [...data.years.flatMap((year) => year.sources ?? []), ...(data.balance?.sources ?? [])]
+    .forEach((source) => {
+      if (!filings.has(source.accn)) filings.set(source.accn, source);
+    });
+  const latest = [...filings.values()].sort((a, b) => b.end.localeCompare(a.end)).slice(0, SOURCES_SHOWN);
+  const cik = data.cik ? Number(data.cik) : null;
+
+  return h('div', { class: 'card' },
+    latest.map((source) => h('a', {
+      class: 'row row-button source-row',
+      href: `https://www.sec.gov/Archives/edgar/data/${cik}/${source.accn.replaceAll('-', '')}/`,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    }, h('span', { class: 'row-main' },
+      h('span', { class: 'row-title' }, t('analysis.source', { form: source.form, end: source.end })),
+      h('span', { class: 'row-subtitle' }, t('analysis.filed', { date: source.filed }))),
+    icon('chevron'))),
+    cik && h('a', {
+      class: 'row row-button source-row',
+      href: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${data.cik}&type=10-K`,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    }, h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, t('analysis.allFilings'))), icon('chevron')),
+    latest.length === 0 && h('p', { class: 'card-note' }, t('analysis.demoSources')));
+}
+
+function analysisResult({ ticker, data }) {
+  if (!data.found) {
+    return h('div', { class: 'card card-note' },
+      h('strong', {}, t('analysis.noFilings', { ticker })), h('br'), t('analysis.noFilingsHint'));
+  }
+  const method = ANALYSES.find((item) => item.id === state.analysisMethod);
+  const price = data.price?.value ?? null;
+  const result = method.run({ price, years: data.years, balance: data.balance });
+  const latestYear = data.years.at(-1)?.end;
+
+  return h('div', { class: 'stack' },
+    h('div', { class: 'card' },
+      h('div', { class: 'row' },
+        monogram(ticker),
+        h('div', { class: 'row-main' },
+          h('span', { class: 'row-title' }, data.name ?? ticker),
+          h('span', { class: 'row-subtitle' }, price === null
+            ? t('analysis.noPrice')
+            : t('analysis.price', {
+              price: priceText(price),
+              date: data.price.at ? formats.date.format(new Date(data.price.at)) : '',
+            })),
+          h('span', { class: 'row-subtitle' }, latestYear
+            ? t('analysis.latestYear', { date: latestYear })
+            : t('analysis.notFound'))))),
+    !result.paysDividend && h('p', { class: 'row-warning' }, icon('alert'), t('analysis.noDividend')),
+    scoreCard(result),
+    section(t('analysis.factors'), h('ul', { class: 'card' }, result.factors.map((factor) => factorRow(factor, price))),
+      t('analysis.factorsNote')),
+    section(t('analysis.chart.title'), dividendChart(result.payout), t('analysis.chart.note')),
+    section(t('analysis.sources'), sourceList(data), t('analysis.disclaimer')),
+    h('button', {
+      class: 'capsule waiting wide',
+      type: 'button',
+      onClick: () => startAnalysis(ticker, true),
+    }, t('analysis.refresh')));
+}
+
+function renderAnalyze() {
+  const { analysis } = state;
+  return h('div', { class: 'stack' },
+    ANALYSES.length > 1
+      ? segmented(t('analysis.method'), ANALYSES.map((item) => item.id), state.analysisMethod,
+        (id) => t(`analysis.method.${id}`), (id) => {
+          state.analysisMethod = id;
+        })
+      : h('p', { class: 'portfolio-target' }, t('analysis.methodIs', { method: t(`analysis.method.${state.analysisMethod}`) })),
+    analysisForm(),
+    analysis?.error && h('p', { class: 'card card-note', role: 'alert' }, analysis.error),
+    analysis?.data && analysisResult(analysis),
+    !analysis && !state.analyzing && h('p', { class: 'section-footer' }, t('analysis.intro')));
 }
 
 function renderMore() {

@@ -37,3 +37,39 @@ export const demoData = {
     row(17, '2026-09-01T07:00:00Z', 'fx_out', '', -100),
   ],
 };
+
+// A made-up company for the analysis page. Any ticker of up to four letters gets
+// figures; the rest are "not found", like a stock SEC has no filings for.
+const DEMO_LISTED = /^[A-Z]{1,4}$/;
+
+export function demoFundamentals(ticker) {
+  if (!DEMO_LISTED.test(ticker)) return { ticker, found: false, price: null };
+  const seed = [...ticker].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const years = Array.from({ length: 10 }, (_, index) => {
+    const year = 2016 + index;
+    const dps = Math.round((0.8 + index * (0.04 + (seed % 5) / 100)) * 100) / 100;
+    const eps = Math.round((1.6 + index * 0.09 - (index === 4 ? 1.9 : 0)) * 100) / 100;
+    return {
+      end: `${year}-12-31`,
+      dps: index === 4 && seed % 2 === 0 ? dps - 0.2 : dps,
+      eps,
+      netIncome: eps * 1e8,
+      dividendsPaid: dps * 1e8,
+      operatingCash: 2.6e8 + index * 1e7,
+      capex: 0.9e8,
+      sources: [],
+    };
+  });
+  return {
+    ticker,
+    cik: null,
+    found: true,
+    name: `${ticker} Demo Company`,
+    years,
+    balance: {
+      end: '2026-09-30', equity: 2e9, debt: 1.1e9 + (seed % 7) * 1e8, debtKind: 'total', sources: [],
+    },
+    price: { value: 28 + (seed % 20), at: new Date().toISOString() },
+    fetchedAt: new Date().toISOString(),
+  };
+}

@@ -110,6 +110,27 @@ portfolio being shown, whose name stays on screen and on the Add page. Syncing
 prices updates a stock in every portfolio of the account. Portfolios can be added
 and renamed in More, but not deleted or merged there.
 
+## Analysis
+
+The Analyze tab scores a US stock against Lowell Miller's dividend ideas: yield,
+dividend growth, yield plus growth, dividend safety (payout of earnings and of free
+cash flow), debt to equity and consistency. Each factor scores 0 to 10, and the
+overall score is the average of the factors that could be scored, shown only when
+at least four could. The thresholds are this app's reading of those ideas and live
+in `MILLER` in `js/miller.js`. More ways of analysing can be added to `ANALYSES` in
+`js/app.js`.
+
+Figures come from the `fundamentals` Edge Function, which reads SEC EDGAR's company
+facts: the numbers tagged in the company's own 10-K and 10-Q filings. A figure the
+company didn't report shows as not found and is never estimated, so ETFs and many
+companies listed outside the US have nothing to analyse. The page links to the
+filings each figure came from. SEC asks automated clients to name themselves, so the
+function sends the `SEC_USER_AGENT` secret as its User-Agent; that secret is set in
+Supabase, never in this repository. Fetched figures are public company data and are
+kept in the browser for a day.
+
+The + button above the tab bar opens Add.
+
 ## Database
 
 Schema and access rules are in `supabase/migrations`.
