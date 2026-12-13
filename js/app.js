@@ -77,7 +77,7 @@ const ANALYSIS_TICKER = /^[A-Z0-9.-]{1,10}$/;
 // Filings change a few times a year, so figures fetched today are kept for a day.
 const FUNDAMENTALS_KEPT_MS = 24 * 3600 * 1000;
 // The version changes whenever the server sends new figures, so older copies are refetched.
-const FUNDAMENTALS_KEY = 'dramedy-fundamentals-2:';
+const FUNDAMENTALS_KEY = 'dramedy-fundamentals-3:';
 const SOURCES_SHOWN = 6;
 const CHART_YEARS = 10;
 
