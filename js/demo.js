@@ -60,6 +60,7 @@ export function demoFundamentals(ticker) {
       revenue: 1.4e9 + index * 6e7,
       dilutedShares: 1e8 - index * 1.2e6,
       equity: 1.6e9 + index * 4e7,
+      inventory: 2.1e8 + index * 1.1e7,
       sources: [],
     };
   });
@@ -70,7 +71,7 @@ export function demoFundamentals(ticker) {
     name: `${ticker} Demo Company`,
     years,
     balance: {
-      end: '2026-09-30', equity: 2e9, debt: 1.1e9 + (seed % 7) * 1e8, debtKind: 'total', sources: [],
+      end: '2026-09-30', equity: 2e9, debt: 1.1e9 + (seed % 7) * 1e8, debtKind: 'total', cash: 4.2e8, sources: [],
     },
     price: { value: 28 + (seed % 20), at: new Date().toISOString() },
     fetchedAt: new Date().toISOString(),

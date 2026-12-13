@@ -100,3 +100,22 @@ test('revenue falls back through its tags year by year', () => {
   const found = extractFundamentals(withRevenue);
   assert.deepEqual(found.years.map((year) => year.revenue), [5000, 5500]);
 });
+
+test('cash comes from the same balance sheet as equity, inventory from each year end', () => {
+  const withCash = structuredClone(facts);
+  withCash.facts['us-gaap'].CashAndCashEquivalentsAtCarryingValue = {
+    units: {
+      USD: [
+        { end: '2023-12-31', val: 70, form: '10-K', filed: '2024-02-15', accn: 'a' },
+        { end: '2024-06-30', val: 80, form: '10-Q', filed: '2024-08-01', accn: 'b' },
+      ],
+    },
+  };
+  withCash.facts['us-gaap'].InventoryNet = {
+    units: { USD: [{ end: '2023-12-31', val: 40, form: '10-K', filed: '2024-02-15', accn: 'a' }] },
+  };
+  const found = extractFundamentals(withCash);
+  assert.equal(found.balance.cash, 80);
+  assert.deepEqual(found.years.map((year) => year.inventory), [null, 40]);
+  assert.equal(extractFundamentals(facts).balance.cash, null);
+});

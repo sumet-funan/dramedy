@@ -123,7 +123,14 @@ It can also score a stock against Warren Buffett's ideas: return on equity over 
 years, steady earnings, earnings growth, profit margin, years of profit to pay off
 long-term debt, capital spending against profit, the change in diluted shares, and
 the earnings yield at today's price. The overall score needs at least five of the
-eight. Its thresholds live in `BUFFETT` in `js/buffett.js`. More ways of analysing
+eight. Its thresholds live in `BUFFETT` in `js/buffett.js`.
+
+The Peter Lynch score uses his growth-plus-yield over P/E test, earnings growth
+(capped when faster than lasts), debt to equity, cash less long-term debt a share
+against the price, inventory growth against sales growth, and the change in diluted
+shares. It also names his growth group from the earnings growth. A missing dividend
+is left out of the value test and the page says so. Its thresholds live in `LYNCH`
+in `js/lynch.js`. More ways of analysing
 can be added to `ANALYSES` in `js/app.js`.
 
 Figures come from the `fundamentals` Edge Function, which reads SEC EDGAR's company

@@ -41,6 +41,11 @@ export const TAGS = {
 const DEBT_TOTAL = ['LongTermDebt', 'USD'];
 const DEBT_NONCURRENT = ['LongTermDebtNoncurrent', 'USD'];
 const DEBT_CURRENT = ['LongTermDebtCurrent', 'USD'];
+const CASH = [
+  ['CashAndCashEquivalentsAtCarryingValue', 'USD'],
+  ['CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'USD'],
+];
+const INVENTORY = ['InventoryNet', 'USD'];
 const EQUITY = [
   ['StockholdersEquity', 'USD'],
   ['StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest', 'USD'],
@@ -145,11 +150,20 @@ export function extractFundamentals(facts) {
         break;
       }
     }
+    const inventory = instantOn(facts, INVENTORY, end);
+    year.inventory = inventory ? inventory.value : null;
+    if (inventory) sources.push(inventory.source);
     year.sources = sources;
     return year;
   });
 
   const { debt, equity } = debtAndEquity(facts);
+  // Cash from the same balance sheet as the debt and equity, or none.
+  let cash = null;
+  for (const choice of CASH) {
+    cash = equity ? instantOn(facts, choice, equity.end) : null;
+    if (cash) break;
+  }
   return {
     name: facts?.entityName ?? null,
     years,
@@ -158,7 +172,8 @@ export function extractFundamentals(facts) {
       equity: equity?.value ?? null,
       debt: debt?.value ?? null,
       debtKind: debt?.kind ?? null,
-      sources: [equity?.source, debt?.source].filter(Boolean),
+      cash: cash?.value ?? null,
+      sources: [equity?.source, debt?.source, cash?.source].filter(Boolean),
     },
   };
 }

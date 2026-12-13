@@ -18,6 +18,7 @@ import {
 } from './i18n.js';
 import { icon, svg } from './icons.js';
 import { analyzeBuffett, BUFFETT } from './buffett.js';
+import { analyzeLynch, LYNCH } from './lynch.js';
 import { analyzeMiller, MILLER } from './miller.js';
 import { readTradeImages } from './ocr.js';
 import { createDemoAccount, createSupabaseAccount } from './store.js';
@@ -63,6 +64,13 @@ const ANALYSES = [
   },
   {
     id: 'buffett', run: analyzeBuffett, reason: buffettReason, chart: buffettChart,
+  },
+  {
+    id: 'lynch',
+    run: analyzeLynch,
+    reason: lynchReason,
+    chart: lynchChart,
+    summary: (result) => t(`analysis.category.${result.category ?? 'none'}`),
   },
 ];
 const ANALYSIS_TICKER = /^[A-Z0-9.-]{1,10}$/;
@@ -2241,6 +2249,65 @@ function barChart({ items, label, note, legend }) {
       h('span', { class: `swatch ${band}`, 'aria-hidden': 'true' }), text)))), note);
 }
 
+function lynchReason(factor, price) {
+  switch (factor.id) {
+    case 'lynchValue':
+      if (factor.loss) return t('analysis.lynchValue.loss');
+      return [
+        t(factor.dividendYield === null ? 'analysis.lynchValue.noDividend' : 'analysis.lynchValue.reason', {
+          growth: percentText(factor.growth),
+          yield: factor.dividendYield === null ? '' : percentText(factor.dividendYield),
+          pe: factor.pe.toFixed(1),
+          value: factor.value.toFixed(2),
+        }),
+        factor.capped && t('analysis.lynchValue.capped', { limit: percentText(LYNCH.tooFast) }),
+      ].filter(Boolean).join(' · ');
+    case 'lynchGrowth':
+      if (factor.loss) {
+        return t('analysis.epsGrowth.loss', { from: perShareText(factor.from), to: perShareText(factor.to), years: factor.years });
+      }
+      return [
+        t('analysis.epsGrowth.reason', {
+          from: perShareText(factor.from), to: perShareText(factor.to), years: factor.years, percent: percentText(factor.value),
+        }),
+        factor.tooFast && t('analysis.lynchGrowth.tooFast', { limit: percentText(LYNCH.tooFast) }),
+      ].filter(Boolean).join(' · ');
+    case 'debt':
+      return millerReason(factor, price);
+    case 'netCash':
+      return t('analysis.netCash.reason', {
+        perShare: `$${Math.abs(factor.perShare).toFixed(2)}`,
+        sign: factor.perShare < 0 ? '−' : '',
+        percent: percentText(factor.value),
+        date: factor.end,
+      });
+    case 'inventory':
+      return t('analysis.inventory.reason', {
+        inventory: percentText(factor.inventoryGrowth), sales: percentText(factor.salesGrowth), year: yearOf(factor.end),
+      });
+    case 'buyback':
+      return buffettReason(factor, price);
+    default:
+      return '';
+  }
+}
+
+function lynchChart(result) {
+  const bands = { fast: percentText(LYNCH.fastFrom), slow: percentText(LYNCH.slowBelow) };
+  return barChart({
+    items: result.growth.map((item) => ({
+      end: item.end,
+      value: item.eps,
+      band: item.band,
+      short: item.growth === null ? '–' : `${item.growth > 0 ? '+' : ''}${Math.round(item.growth * 100)}%`,
+      note: item.growth === null ? t('analysis.notFound') : percentText(item.growth),
+    })),
+    label: t('analysis.chart.growthAxis'),
+    note: t('analysis.chart.growthNote'),
+    legend: ['safe', 'watch', 'risky', 'unknown'].map((band) => ({ band, text: t(`analysis.growthLegend.${band}`, bands) })),
+  });
+}
+
 function payoutText(item) {
   if (item.loss) return t('analysis.chart.loss');
   return item.ratio === null ? '–' : `${Math.round(item.ratio * 100)}%`;
@@ -2329,6 +2396,7 @@ function analysisResult({ ticker, data }) {
             : t('analysis.notFound'))))),
     method.warning?.(result) && h('p', { class: 'row-warning' }, icon('alert'), method.warning(result)),
     scoreCard(result),
+    method.summary && h('p', { class: 'card card-note category-note' }, method.summary(result)),
     section(t('analysis.factors'), h('ul', { class: 'card' }, result.factors.map((factor) => factorRow(method, factor, price))),
       t(`analysis.factorsNote.${method.id}`)),
     method.chart(result),
