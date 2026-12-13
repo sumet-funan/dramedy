@@ -20,6 +20,8 @@ import { icon, svg } from './icons.js';
 import { analyzeBuffett, BUFFETT } from './buffett.js';
 import { analyzeLynch, LYNCH } from './lynch.js';
 import { analyzeMiller, MILLER } from './miller.js';
+import { analyzeMinervini } from './minervini.js';
+import { analyzeWeinstein } from './weinstein.js';
 import { readTradeImages } from './ocr.js';
 import { createDemoAccount, createSupabaseAccount } from './store.js';
 import { newTickers, tickerLines } from './ticker-check.js';
@@ -53,31 +55,60 @@ const VIEWS = [
 ];
 
 // Each way of judging a stock. More can be added here, each with its own scoring
-// module, and the analysis page lets the viewer pick between them.
+// module, and the analysis page lets the viewer pick between them. A method reads
+// either the company's filings or its weekly or daily prices.
+const fromFilings = (data) => ({ price: data.price?.value ?? null, years: data.years, balance: data.balance });
+const fromPrices = (data) => ({ bars: data.bars, index: data.index });
 const ANALYSES = [
   {
     id: 'miller',
+    source: 'filings',
+    input: fromFilings,
     run: analyzeMiller,
     reason: millerReason,
     chart: millerChart,
     warning: (result) => !result.paysDividend && t('analysis.noDividend'),
   },
   {
-    id: 'buffett', run: analyzeBuffett, reason: buffettReason, chart: buffettChart,
+    id: 'buffett', source: 'filings', input: fromFilings, run: analyzeBuffett, reason: buffettReason, chart: buffettChart,
   },
   {
     id: 'lynch',
+    source: 'filings',
+    input: fromFilings,
     run: analyzeLynch,
     reason: lynchReason,
     chart: lynchChart,
     summary: (result) => t(`analysis.category.${result.category ?? 'none'}`),
   },
+  {
+    id: 'weinstein',
+    source: 'weekly',
+    input: fromPrices,
+    run: analyzeWeinstein,
+    reason: weinsteinReason,
+    chart: weinsteinChart,
+    summary: weinsteinSummary,
+  },
+  {
+    id: 'minervini',
+    source: 'daily',
+    input: fromPrices,
+    run: analyzeMinervini,
+    chart: minerviniChart,
+    checklist: true,
+    extra: (result) => section(t('analysis.buy.title'), buyPlan(result), t('analysis.buy.note')),
+  },
 ];
+// Filings change a few times a year, so they're kept for a day; prices for an hour.
+const ANALYSIS_SOURCES = {
+  filings: { kept: 24 * 3600 * 1000, fetch: (ticker) => state.store.fetchFundamentals(ticker) },
+  weekly: { kept: 3600 * 1000, fetch: (ticker) => state.store.fetchHistory(ticker, 'weekly') },
+  daily: { kept: 3600 * 1000, fetch: (ticker) => state.store.fetchHistory(ticker, 'daily') },
+};
 const ANALYSIS_TICKER = /^[A-Z0-9.-]{1,10}$/;
-// Filings change a few times a year, so figures fetched today are kept for a day.
-const FUNDAMENTALS_KEPT_MS = 24 * 3600 * 1000;
 // The version changes whenever the server sends new figures, so older copies are refetched.
-const FUNDAMENTALS_KEY = 'dramedy-fundamentals-3:';
+const FUNDAMENTALS_KEY = 'dramedy-analysis-4:';
 const SOURCES_SHOWN = 6;
 const CHART_YEARS = 10;
 
@@ -495,6 +526,9 @@ function render() {
     }, icon('plus')),
     tabBar(),
   ].filter(Boolean));
+  root.querySelectorAll('[data-scroll-end]').forEach((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
   updateNavbar();
 }
 
@@ -1977,25 +2011,29 @@ function portfolioList() {
 // Analysis. Figures come from the company's own filings through the server, and a
 // figure that wasn't reported shows as not found instead of being guessed.
 
-function keptFundamentals(ticker) {
+const currentAnalysis = () => ANALYSES.find((item) => item.id === state.analysisMethod);
+
+function keptData(source, ticker) {
   if (isDemo) return null;
   try {
-    const kept = JSON.parse(localStorage.getItem(FUNDAMENTALS_KEY + ticker));
-    return kept && Date.now() - Date.parse(kept.data.fetchedAt) < FUNDAMENTALS_KEPT_MS ? kept.data : null;
+    const kept = JSON.parse(localStorage.getItem(`${FUNDAMENTALS_KEY}${source}:${ticker}`));
+    return kept && Date.now() - Date.parse(kept.data.fetchedAt) < ANALYSIS_SOURCES[source].kept ? kept.data : null;
   } catch {
     return null;
   }
 }
 
-function keepFundamentals(ticker, data) {
+function keepData(source, ticker, data) {
   if (isDemo || !data.fetchedAt) return;
   try {
-    localStorage.setItem(FUNDAMENTALS_KEY + ticker, JSON.stringify({ data }));
+    localStorage.setItem(`${FUNDAMENTALS_KEY}${source}:${ticker}`, JSON.stringify({ data }));
   } catch {
     // A full or blocked storage only means asking the server again next time.
   }
 }
 
+// Fetches what the chosen method reads, keeping what's already here for the same stock
+// so switching methods doesn't ask again.
 async function startAnalysis(typed, fresh = false) {
   const ticker = typed.trim().toUpperCase();
   state.analysisTicker = ticker;
@@ -2004,17 +2042,21 @@ async function startAnalysis(typed, fresh = false) {
     render();
     return;
   }
+  const { source } = currentAnalysis();
+  const known = state.analysis?.ticker === ticker && !fresh ? state.analysis.data : {};
+  const analysis = { ticker, data: { ...known } };
+  state.analysis = analysis;
   state.analyzing = true;
-  state.analysis = null;
   render();
   try {
-    const data = (!fresh && keptFundamentals(ticker)) || await state.store.fetchFundamentals(ticker);
+    const data = (!fresh && keptData(source, ticker)) || await ANALYSIS_SOURCES[source].fetch(ticker);
     if (data?.error) throw new Error(data.error);
-    keepFundamentals(ticker, data);
-    state.analysis = { ticker, data };
+    keepData(source, ticker, data);
+    analysis.data[source] = data;
   } catch (error) {
-    state.analysis = { ticker, error: describeError(error) };
+    analysis.error = describeError(error);
   }
+  if (state.analysis !== analysis) return;
   state.analyzing = false;
   if (state.view === 'analyze') render();
 }
@@ -2024,6 +2066,8 @@ function openAnalysis(ticker) {
   startAnalysis(ticker);
 }
 
+// Prices worked out from bars, such as averages, need no more than cents.
+const barPrice = (value) => `$${value.toFixed(2)}`;
 const percentText = (value) => `${(value * 100).toFixed(1)}%`;
 // Reported per-share figures are shown with every digit they came with.
 const perShareText = (value) => `$${value.toLocaleString('en-US', {
@@ -2093,17 +2137,22 @@ function scoreRing(total) {
 }
 
 function scoreCard(result) {
-  const { total, used, fewest } = result;
-  const all = result.factors.length;
-  const verdict = total === null
-    ? t('analysis.tooFew', { used, all, fewest })
-    : t(`analysis.verdict.${state.analysisMethod}.${scoreTone(total)}`);
+  const { total } = result;
+  const checklist = Boolean(result.checks);
+  const all = checklist ? result.checks.length : result.factors.length;
+  const used = checklist ? result.known : result.used;
+  const tooFew = checklist
+    ? t('analysis.checksMissing', { passed: result.passed, known: used, all })
+    : t('analysis.tooFew', { used, all, fewest: result.fewest });
+  const verdict = total === null ? tooFew : t(`analysis.verdict.${state.analysisMethod}.${scoreTone(total)}`);
   return h('div', { class: 'card score-card' },
     scoreRing(total),
     h('div', { class: 'score-text' },
       h('span', { class: 'tile-label' }, t('analysis.total')),
       h('span', { class: 'score-verdict' }, verdict),
-      h('span', { class: 'row-subtitle' }, t('analysis.used', { used, all }))));
+      h('span', { class: 'row-subtitle' }, checklist
+        ? t('analysis.passed', { passed: result.passed, known: used })
+        : t('analysis.used', { used, all }))));
 }
 
 function safetyReason(factor) {
@@ -2308,6 +2357,315 @@ function lynchChart(result) {
   });
 }
 
+// A candlestick chart of price bars with moving averages, a volume panel and a
+// relative strength panel. Stages can shade the price panel, and levels, boxes and
+// markers can be drawn on it. Each panel prints its own scale, so nothing depends
+// on colour alone.
+function candleChart({
+  bars, from, averages = [], stages = null, rs, rsZero = false, levels = [], boxes = [], markers = [],
+}) {
+  const shown = bars.slice(from);
+  if (shown.length === 0) return h('div', { class: 'card card-note' }, t('analysis.notFound'));
+  const width = 720;
+  const right = 52;
+  const priceTop = 18;
+  const priceBottom = 300;
+  const volumeTop = 312;
+  const volumeBottom = 372;
+  const rsTop = 384;
+  const rsBottom = 444;
+  const height = 468;
+  const slot = (width - right) / shown.length;
+  const xOf = (i) => (i - from) * slot + slot / 2;
+  const at = (values) => values.slice(from);
+
+  const prices = [
+    ...shown.flatMap((bar) => [bar.high, bar.low]),
+    ...averages.flatMap((line) => at(line.values).filter((value) => value !== null)),
+    ...levels.map((level) => level.price),
+  ];
+  const top = Math.max(...prices);
+  const bottom = Math.min(...prices);
+  const pad = (top - bottom) * 0.04 || 1;
+  const yOf = (price) => priceTop + ((top + pad - price) / (top - bottom + 2 * pad)) * (priceBottom - priceTop);
+  const topVolume = Math.max(...shown.map((bar) => bar.volume), 1);
+  const rsShown = at(rs);
+  const rsKnown = rsShown.filter((value) => value !== null);
+  const rsHigh = Math.max(...rsKnown, rsZero ? 0 : -Infinity);
+  const rsLow = Math.min(...rsKnown, rsZero ? 0 : Infinity);
+  const rsY = (value) => rsTop + ((rsHigh - value) / ((rsHigh - rsLow) || 1)) * (rsBottom - rsTop);
+  const path = (values, yFn) => values.map((value, i) => (value === null ? null : [xOf(i + from), yFn(value)]))
+    .reduce((text, point, i, all) => {
+      if (!point) return text;
+      return `${text}${all[i - 1] ? 'L' : 'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)}`;
+    }, '');
+
+  const shading = [];
+  if (stages) {
+    let run = null;
+    at(stages).forEach((item, i) => {
+      const stage = item?.stage ?? null;
+      if (!run || run.stage !== stage) {
+        run = { stage, start: i, end: i, sub: item?.sub };
+        shading.push(run);
+      } else {
+        run.end = i;
+      }
+    });
+  }
+
+  const months = [];
+  shown.forEach((bar, i) => {
+    const month = bar.date.slice(0, 7);
+    if (i > 0 && month !== shown[i - 1].date.slice(0, 7) && Number(month.slice(5)) % 3 === 1) {
+      months.push({ i, label: formats.month.format(new Date(`${month}-01T00:00:00Z`)) });
+    }
+  });
+  const priceTicks = [0, 0.25, 0.5, 0.75, 1].map((share) => bottom + (top - bottom) * share);
+
+  const chart = svg('svg', {
+    class: 'candle-chart',
+    viewBox: `0 0 ${width} ${height}`,
+    role: 'img',
+    'aria-label': t('analysis.candles.label', {
+      from: shown[0].date, to: shown.at(-1).date, close: priceText(shown.at(-1).close),
+    }),
+  },
+  shading.filter((run) => run.stage).map((run) => svg('g', {},
+    svg('rect', {
+      class: `stage-shade stage-${run.stage}`,
+      x: run.start * slot,
+      y: priceTop,
+      width: (run.end - run.start + 1) * slot,
+      height: priceBottom - priceTop,
+    }),
+    (run.end - run.start) * slot > 26 && svg('text', {
+      class: `stage-label stage-${run.stage}`, x: run.start * slot + 4, y: priceTop + 12,
+    }, t('analysis.stageShort', { stage: run.stage })))),
+  priceTicks.map((price) => svg('g', {},
+    svg('line', { class: 'grid', x1: 0, x2: width - right, y1: yOf(price), y2: yOf(price) }),
+    svg('text', { class: 'axis-label', x: width - right + 4, y: yOf(price) + 3 }, price.toFixed(2)))),
+  boxes.map((box) => svg('g', {},
+    svg('rect', {
+      class: 'vcp-box',
+      x: xOf(box.from) - slot / 2,
+      y: yOf(box.high),
+      width: (box.to - box.from + 1) * slot,
+      height: Math.max(yOf(box.low) - yOf(box.high), 1),
+    }),
+    svg('text', { class: 'vcp-label', x: xOf(box.from), y: yOf(box.low) + 11 }, box.label))),
+  shown.map((bar, i) => {
+    const x = xOf(i + from);
+    const rising = bar.close >= bar.open;
+    return svg('g', { class: rising ? 'candle up' : 'candle down' },
+      svg('line', { x1: x, x2: x, y1: yOf(bar.high), y2: yOf(bar.low) }),
+      svg('rect', {
+        x: x - Math.max(slot * 0.35, 0.4),
+        y: yOf(Math.max(bar.open, bar.close)),
+        width: Math.max(slot * 0.7, 0.8),
+        height: Math.max(Math.abs(yOf(bar.open) - yOf(bar.close)), 0.6),
+      }));
+  }),
+  averages.map((line) => svg('path', { class: `average ${line.id}`, d: path(at(line.values), yOf) })),
+  levels.map((level) => svg('g', {},
+    svg('line', {
+      class: `level ${level.kind}`, x1: 0, x2: width - right, y1: yOf(level.price), y2: yOf(level.price),
+    }),
+    svg('text', {
+      class: `level-label ${level.kind}`, x: width - right - 4, y: yOf(level.price) - 3, 'text-anchor': 'end',
+    }, level.label))),
+  markers.map((marker) => svg('g', {},
+    svg('path', {
+      class: `marker ${marker.kind}`,
+      d: `M${xOf(marker.at)} ${yOf(marker.price) + 6}l-6 10h12z`,
+    }),
+    svg('text', { class: `marker-label ${marker.kind}`, x: xOf(marker.at), y: yOf(marker.price) + 28 }, marker.label))),
+  svg('text', { class: 'panel-label', x: 4, y: volumeTop + 10 }, t('analysis.candles.volume')),
+  shown.map((bar, i) => {
+    const barHeight = (bar.volume / topVolume) * (volumeBottom - volumeTop - 12);
+    return svg('rect', {
+      class: `volume ${bar.close >= bar.open ? 'up' : 'down'}`,
+      x: xOf(i + from) - Math.max(slot * 0.35, 0.4),
+      y: volumeBottom - barHeight,
+      width: Math.max(slot * 0.7, 0.8),
+      height: barHeight,
+    });
+  }),
+  svg('text', { class: 'panel-label', x: 4, y: rsTop + 10 }, t(rsZero ? 'analysis.candles.mansfield' : 'analysis.candles.rs')),
+  rsZero && rsKnown.length > 0 && svg('line', {
+    class: 'grid zero', x1: 0, x2: width - right, y1: rsY(0), y2: rsY(0),
+  }),
+  rsKnown.length > 0
+    ? svg('path', { class: 'rs-line', d: path(rsShown, rsY) })
+    : svg('text', { class: 'axis-label', x: (width - right) / 2, y: (rsTop + rsBottom) / 2 }, t('analysis.notFound')),
+  months.map(({ i, label }) => svg('g', {},
+    svg('line', { class: 'grid', x1: i * slot, x2: i * slot, y1: priceTop, y2: rsBottom }),
+    svg('text', { class: 'axis-label month', x: i * slot + 2, y: height - 8 }, label))),
+  svg('text', { class: 'axis-label last', x: width - right + 4, y: yOf(shown.at(-1).close) + 3 },
+    shown.at(-1).close.toFixed(2)));
+  // Wider than a phone, so it scrolls sideways and opens on the latest bars.
+  return h('div', { class: 'chart-scroll', 'data-scroll-end': 'true' }, chart);
+}
+
+function chartLegend(items) {
+  return h('ul', { class: 'legend' }, items.map(({ kind, text }) => h('li', {},
+    h('span', { class: `swatch ${kind}`, 'aria-hidden': 'true' }), text)));
+}
+
+function weinsteinReason(factor) {
+  switch (factor.id) {
+    case 'stage':
+      return t(`analysis.stage.${factor.stage}${factor.sub}`, { weeks: factor.weeks, slope: percentText(factor.slope) });
+    case 'stagePrice':
+      return t(factor.value >= 0 ? 'analysis.stagePrice.above' : 'analysis.stagePrice.below', {
+        close: barPrice(factor.close), average: barPrice(factor.average), percent: percentText(Math.abs(factor.value)),
+      });
+    case 'stageVolume':
+      return t('analysis.stageVolume.reason', {
+        ratio: factor.value.toFixed(2), up: factor.upWeeks, down: factor.downWeeks, latest: factor.latest.toFixed(1),
+      });
+    case 'stageRs':
+      return t(factor.value >= 0 ? 'analysis.stageRs.strong' : 'analysis.stageRs.weak', {
+        value: percentText(factor.value),
+        trend: factor.rising === null ? '' : t(factor.rising ? 'analysis.stageRs.rising' : 'analysis.stageRs.falling'),
+      });
+    default:
+      return '';
+  }
+}
+
+function weinsteinSummary(result) {
+  if (!result.current) return t('analysis.stageNow.none');
+  return t('analysis.stageNow', { stage: `${result.current.stage}${result.current.sub}` });
+}
+
+function weinsteinChart(result, data) {
+  return section(t('analysis.chart.weinstein.title'), h('div', { class: 'card chart-card' },
+    candleChart({
+      bars: data.bars,
+      from: result.chart.from,
+      averages: result.chart.averages,
+      stages: result.chart.stages,
+      rs: result.chart.rs,
+      rsZero: true,
+    }),
+    chartLegend([
+      { kind: 'ma30', text: t('analysis.legend.ma30') },
+      ...[1, 2, 3, 4].map((stage) => ({ kind: `stage-${stage}`, text: t(`analysis.stageName.${stage}`) })),
+    ])), t('analysis.chart.weinstein.note'));
+}
+
+function minerviniReason(check) {
+  const v = check;
+  switch (check.id) {
+    case 'tt1':
+      return t('analysis.tt1.reason', { close: barPrice(v.close), ma150: barPrice(v.ma150), ma200: barPrice(v.ma200) });
+    case 'tt2':
+      return t('analysis.tt2.reason', { ma150: barPrice(v.ma150), ma200: barPrice(v.ma200) });
+    case 'tt3':
+      return t('analysis.tt3.reason', { now: barPrice(v.ma200), before: barPrice(v.ma200Before) });
+    case 'tt4':
+      return t('analysis.tt4.reason', { ma50: barPrice(v.ma50), ma150: barPrice(v.ma150), ma200: barPrice(v.ma200) });
+    case 'tt5':
+      return t('analysis.tt5.reason', { close: barPrice(v.close), ma50: barPrice(v.ma50) });
+    case 'tt6':
+      return t('analysis.tt6.reason', { low: barPrice(v.low), percent: percentText(v.above) });
+    case 'tt7':
+      return t('analysis.tt7.reason', { high: barPrice(v.high), percent: percentText(v.below) });
+    case 'tt8':
+      return t('analysis.tt8.reason', {
+        trend: t(v.rsRising ? 'analysis.stageRs.rising' : 'analysis.stageRs.falling'),
+        stock: percentText(v.stockYear),
+        index: percentText(v.indexYear),
+      });
+    case 'vcp': {
+      const base = v.base;
+      if (!base || base.tooShort) return t('analysis.vcp.noBase');
+      if (base.contractions.length === 0) return t('analysis.vcp.noPullback');
+      const depths = base.contractions.map((item) => percentText(item.depth)).join(' → ');
+      return t(v.pass ? 'analysis.vcp.pass' : 'analysis.vcp.fail', {
+        depths,
+        count: base.contractions.length,
+        dry: base.dryUp === null ? '–' : percentText(base.dryUp),
+      });
+    }
+    case 'breakout':
+      if (v.pivot === null) return t('analysis.breakout.noPivot');
+      if (!v.breakout) return t('analysis.breakout.waiting', { pivot: barPrice(v.pivot) });
+      return t('analysis.breakout.pass', { date: v.breakout.date, volume: v.breakout.volume.toFixed(1) });
+    default:
+      return '';
+  }
+}
+
+function checkRow(check) {
+  const mark = check.pass === null ? '–' : check.pass ? '✓' : '✗';
+  return h('li', { class: 'row factor-row' },
+    h('span', {
+      class: `check-mark ${check.pass === null ? 'unknown' : check.pass ? 'good' : 'poor'}`,
+      'aria-label': t(check.pass === null ? 'analysis.notFound' : check.pass ? 'analysis.check.pass' : 'analysis.check.fail'),
+    }, mark),
+    h('div', { class: 'row-main' },
+      h('span', { class: 'row-title' }, t(`analysis.check.${check.id}`)),
+      h('span', { class: `row-subtitle${check.pass === null ? ' missing' : ''}` },
+        check.pass === null ? t('analysis.notFound') : minerviniReason(check))),
+    h('span', { class: 'row-amount factor-score' }, check.pass ? '1' : '0', h('small', {}, '/1')));
+}
+
+function buyPlan(result) {
+  const { buy } = result;
+  if (!buy) {
+    return h('div', { class: 'card card-note' },
+      h('strong', {}, t('analysis.buy.none')),
+      h('ul', { class: 'wait-list' }, result.waitFor.map((id) => h('li', {}, t(`analysis.wait.${id}`)))));
+  }
+  const rows = [
+    [t('analysis.buy.pivot'), barPrice(buy.pivot)],
+    [t('analysis.buy.range'), `${barPrice(buy.pivot)} – ${barPrice(buy.upTo)}`],
+    [t('analysis.buy.stop'), `${barPrice(buy.stop)} (${t('analysis.buy.risk', { percent: percentText(buy.risk) })})`],
+  ];
+  return h('div', { class: 'card' },
+    h('p', { class: `buy-state ${buy.state}` }, t(`analysis.buy.${buy.state}`, {
+      volume: buy.neededVolume === null ? '–' : Math.round(buy.neededVolume).toLocaleString('en-US'),
+      pivot: barPrice(buy.pivot),
+    })),
+    rows.map(([label, value]) => h('div', { class: 'row' },
+      h('span', { class: 'row-main' }, label), h('span', { class: 'row-amount' }, value))),
+    result.waitFor.length > 0 && h('div', { class: 'card-note' },
+      h('strong', {}, t('analysis.buy.alsoWait')),
+      h('ul', { class: 'wait-list' }, result.waitFor.map((id) => h('li', {}, t(`analysis.wait.${id}`))))));
+}
+
+function minerviniChart(result, data) {
+  const { base, buy, breakout } = result;
+  const contractionsShown = base?.contractions ?? [];
+  return section(t('analysis.chart.minervini.title'), h('div', { class: 'card chart-card' },
+    candleChart({
+      bars: data.bars,
+      from: result.chart.from,
+      averages: result.chart.averages,
+      rs: result.chart.rs,
+      boxes: contractionsShown.map((item) => ({
+        from: item.highAt, to: item.lowAt, high: item.high, low: item.low, label: `−${Math.round(item.depth * 100)}%`,
+      })),
+      levels: [
+        base?.pivot && { price: base.pivot, kind: 'pivot', label: t('analysis.level.pivot', { price: barPrice(base.pivot) }) },
+        buy && { price: buy.stop, kind: 'stop', label: t('analysis.level.stop', { price: barPrice(buy.stop) }) },
+      ].filter(Boolean),
+      markers: breakout ? [{
+        at: breakout.at, price: data.bars[breakout.at].low, kind: 'buy', label: t('analysis.level.buy'),
+      }] : [],
+    }),
+    chartLegend([
+      { kind: 'ma50', text: t('analysis.legend.ma50') },
+      { kind: 'ma150', text: t('analysis.legend.ma150') },
+      { kind: 'ma200', text: t('analysis.legend.ma200') },
+      { kind: 'vcp', text: t('analysis.legend.vcp') },
+      { kind: 'pivot', text: t('analysis.legend.pivot') },
+      { kind: 'stop', text: t('analysis.legend.stop') },
+    ])), t('analysis.chart.minervini.note'));
+}
+
 function payoutText(item) {
   if (item.loss) return t('analysis.chart.loss');
   return item.ratio === null ? '–' : `${Math.round(item.ratio * 100)}%`;
@@ -2369,57 +2727,88 @@ function sourceList(data) {
     latest.length === 0 && h('p', { class: 'card-note' }, t('analysis.demoSources')));
 }
 
-function analysisResult({ ticker, data }) {
+function stockHeader(ticker, source, data, method) {
+  const filings = source === 'filings';
+  const price = filings ? data.price?.value ?? null : data.bars.at(-1)?.close ?? null;
+  const latestYear = filings ? data.years.at(-1)?.end : null;
+  return h('div', { class: 'card' },
+    h('div', { class: 'row' },
+      monogram(ticker),
+      h('div', { class: 'row-main' },
+        h('span', { class: 'row-title' }, data.name ?? ticker),
+        filings && h('span', { class: 'row-subtitle' }, price === null
+          ? t('analysis.noPrice')
+          : t('analysis.price', {
+            price: priceText(price),
+            date: data.price.at ? formats.date.format(new Date(data.price.at)) : '',
+          })),
+        filings && h('span', { class: 'row-subtitle' }, latestYear
+          ? t('analysis.latestYear', { date: latestYear })
+          : t('analysis.notFound')),
+        !filings && h('span', { class: 'row-subtitle' }, price === null
+          ? t('analysis.noPrice')
+          : t(`analysis.asOf.${source}`, { price: priceText(price), date: data.bars.at(-1).date })),
+        !filings && method.id === 'weinstein' && h('span', { class: 'row-subtitle' }, t('analysis.asOf.openWeek')))));
+}
+
+function analysisResult({ ticker, data: all }) {
+  const method = currentAnalysis();
+  const { source } = method;
+  const data = all[source];
+  if (!data) return null;
   if (!data.found) {
     return h('div', { class: 'card card-note' },
-      h('strong', {}, t('analysis.noFilings', { ticker })), h('br'), t('analysis.noFilingsHint'));
+      h('strong', {}, t(source === 'filings' ? 'analysis.noFilings' : 'analysis.noPrices', { ticker })),
+      h('br'),
+      t(source === 'filings' ? 'analysis.noFilingsHint' : 'analysis.noPricesHint'));
   }
-  const method = ANALYSES.find((item) => item.id === state.analysisMethod);
-  const price = data.price?.value ?? null;
-  const result = method.run({ price, years: data.years, balance: data.balance });
-  const latestYear = data.years.at(-1)?.end;
+  const result = method.run(method.input(data));
+  const price = source === 'filings' ? data.price?.value ?? null : null;
 
   return h('div', { class: 'stack' },
-    h('div', { class: 'card' },
-      h('div', { class: 'row' },
-        monogram(ticker),
-        h('div', { class: 'row-main' },
-          h('span', { class: 'row-title' }, data.name ?? ticker),
-          h('span', { class: 'row-subtitle' }, price === null
-            ? t('analysis.noPrice')
-            : t('analysis.price', {
-              price: priceText(price),
-              date: data.price.at ? formats.date.format(new Date(data.price.at)) : '',
-            })),
-          h('span', { class: 'row-subtitle' }, latestYear
-            ? t('analysis.latestYear', { date: latestYear })
-            : t('analysis.notFound'))))),
+    stockHeader(ticker, source, data, method),
     method.warning?.(result) && h('p', { class: 'row-warning' }, icon('alert'), method.warning(result)),
     scoreCard(result),
     method.summary && h('p', { class: 'card card-note category-note' }, method.summary(result)),
-    section(t('analysis.factors'), h('ul', { class: 'card' }, result.factors.map((factor) => factorRow(method, factor, price))),
-      t(`analysis.factorsNote.${method.id}`)),
-    method.chart(result),
-    section(t('analysis.sources'), sourceList(data), t('analysis.disclaimer')),
+    section(t(method.checklist ? 'analysis.checks' : 'analysis.factors'), h('ul', { class: 'card' }, method.checklist
+      ? result.checks.map(checkRow)
+      : result.factors.map((factor) => factorRow(method, factor, price))),
+    t(`analysis.factorsNote.${method.id}`)),
+    method.extra?.(result),
+    method.chart(result, data),
+    section(t('analysis.sources'), source === 'filings'
+      ? sourceList(data)
+      : h('p', { class: 'card card-note' }, t('analysis.priceSource', { date: data.bars.at(-1).date })),
+    t('analysis.disclaimer')),
     h('button', {
       class: 'capsule waiting wide',
       type: 'button',
       onClick: () => startAnalysis(ticker, true),
-    }, t('analysis.refresh')));
+    }, t(source === 'filings' ? 'analysis.refresh' : 'analysis.refreshPrices')));
+}
+
+function methodPicker() {
+  const select = h('select', {
+    name: 'method',
+    onChange: (event) => {
+      state.analysisMethod = event.target.value;
+      const { analysis } = state;
+      if (analysis && !analysis.data[currentAnalysis().source] && !state.analyzing) startAnalysis(analysis.ticker);
+      else render();
+    },
+  }, ANALYSES.map((item) => h('option', {
+    value: item.id, selected: item.id === state.analysisMethod,
+  }, t(`analysis.method.${item.id}`))));
+  return h('div', { class: 'card' }, formRow(t('analysis.method'), select));
 }
 
 function renderAnalyze() {
   const { analysis } = state;
   return h('div', { class: 'stack' },
-    ANALYSES.length > 1
-      ? segmented(t('analysis.method'), ANALYSES.map((item) => item.id), state.analysisMethod,
-        (id) => t(`analysis.method.${id}`), (id) => {
-          state.analysisMethod = id;
-        })
-      : h('p', { class: 'portfolio-target' }, t('analysis.methodIs', { method: t(`analysis.method.${state.analysisMethod}`) })),
+    methodPicker(),
     analysisForm(),
     analysis?.error && h('p', { class: 'card card-note', role: 'alert' }, analysis.error),
-    analysis?.data && analysisResult(analysis),
+    analysis && analysisResult(analysis),
     !analysis && !state.analyzing && h('p', { class: 'section-footer' }, t('analysis.intro')));
 }
 

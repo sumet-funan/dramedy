@@ -1742,3 +1742,260 @@ label.row:focus-within {
   color: inherit;
   text-decoration: none;
 }
+
+/* Candle charts */
+.candle-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.candle-chart text {
+  fill: var(--ink-3);
+  font-size: 10px;
+}
+
+.candle line,
+.candle rect {
+  stroke-width: 1;
+}
+
+.candle.up line,
+.candle.up rect {
+  fill: var(--gain-ink);
+  stroke: var(--gain-ink);
+}
+
+.candle.down line,
+.candle.down rect {
+  fill: var(--loss-ink);
+  stroke: var(--loss-ink);
+}
+
+.candle-chart .grid {
+  stroke: var(--separator);
+}
+
+.candle-chart .grid.zero {
+  stroke: var(--baseline);
+  stroke-dasharray: 3 3;
+}
+
+.candle-chart .axis-label.last {
+  fill: var(--ink);
+  font-weight: 700;
+}
+
+.candle-chart .panel-label {
+  fill: var(--ink-2);
+  font-weight: 600;
+}
+
+.average {
+  fill: none;
+  stroke-width: 1.8;
+}
+
+.average.ma30,
+.swatch.ma30 {
+  stroke: var(--tint);
+  background: var(--tint);
+}
+
+.average.ma50,
+.swatch.ma50 {
+  stroke: var(--gain-bar);
+  background: var(--gain-bar);
+}
+
+.average.ma150,
+.swatch.ma150 {
+  stroke: var(--warn-ink);
+  background: var(--warn-ink);
+}
+
+.average.ma200,
+.swatch.ma200 {
+  stroke: var(--loss-bar);
+  background: var(--loss-bar);
+}
+
+.volume.up {
+  fill: var(--gain-ink);
+  opacity: 0.45;
+}
+
+.volume.down {
+  fill: var(--loss-ink);
+  opacity: 0.45;
+}
+
+.rs-line {
+  fill: none;
+  stroke: var(--tint);
+  stroke-width: 1.6;
+}
+
+.stage-shade {
+  opacity: 0.14;
+}
+
+.stage-shade.stage-1,
+.swatch.stage-1 {
+  fill: #6f8cff;
+  background: #6f8cff;
+}
+
+.stage-shade.stage-2,
+.swatch.stage-2 {
+  fill: var(--gain-ink);
+  background: var(--gain-ink);
+}
+
+.stage-shade.stage-3,
+.swatch.stage-3 {
+  fill: var(--warn-ink);
+  background: var(--warn-ink);
+}
+
+.stage-shade.stage-4,
+.swatch.stage-4 {
+  fill: var(--loss-ink);
+  background: var(--loss-ink);
+}
+
+.candle-chart .stage-label {
+  font-weight: 700;
+}
+
+.candle-chart .stage-label.stage-2 {
+  fill: var(--gain-ink);
+}
+
+.candle-chart .stage-label.stage-3 {
+  fill: var(--warn-ink);
+}
+
+.candle-chart .stage-label.stage-4 {
+  fill: var(--loss-ink);
+}
+
+.vcp-box,
+.swatch.vcp {
+  fill: rgba(106, 69, 245, 0.12);
+  stroke: var(--tint);
+  stroke-dasharray: 3 2;
+  background: rgba(106, 69, 245, 0.25);
+}
+
+.candle-chart .vcp-label {
+  fill: var(--tint);
+  font-weight: 700;
+}
+
+.level {
+  stroke-width: 1.4;
+  stroke-dasharray: 6 4;
+}
+
+.level.pivot,
+.swatch.pivot {
+  stroke: var(--tint);
+  background: var(--tint);
+}
+
+.level.stop,
+.swatch.stop {
+  stroke: var(--loss-ink);
+  background: var(--loss-ink);
+}
+
+.candle-chart .level-label {
+  font-weight: 700;
+}
+
+.candle-chart .level-label.pivot {
+  fill: var(--tint);
+}
+
+.candle-chart .level-label.stop {
+  fill: var(--loss-ink);
+}
+
+.marker.buy {
+  fill: var(--gain-ink);
+}
+
+.candle-chart .marker-label {
+  fill: var(--gain-ink);
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.check-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.check-mark.good {
+  background: var(--gain-ink);
+  color: var(--sky-top);
+}
+
+.check-mark.poor {
+  background: var(--loss-ink);
+  color: var(--sky-top);
+}
+
+.check-mark.unknown {
+  background: var(--fill);
+  color: var(--ink-3);
+}
+
+.buy-state {
+  margin: 0;
+  padding: 14px 16px 4px;
+  font-weight: 700;
+}
+
+.buy-state.inRange {
+  color: var(--gain-ink);
+}
+
+.buy-state.extended {
+  color: var(--warn-ink);
+}
+
+.wait-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.wait-list li {
+  margin: 3px 0;
+}
+
+.chart-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.chart-scroll .candle-chart {
+  width: 720px;
+  max-width: none;
+}
+
+.candle-chart .level-label,
+.candle-chart .marker-label,
+.candle-chart .vcp-label {
+  paint-order: stroke;
+  stroke: var(--fill-strong);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}

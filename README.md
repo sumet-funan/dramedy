@@ -130,7 +130,21 @@ The Peter Lynch score uses his growth-plus-yield over P/E test, earnings growth
 against the price, inventory growth against sales growth, and the change in diluted
 shares. It also names his growth group from the earnings growth. A missing dividend
 is left out of the value test and the page says so. Its thresholds live in `LYNCH`
-in `js/lynch.js`. More ways of analysing
+in `js/lynch.js`.
+
+Two methods read prices instead of filings, through the `price-history` Edge Function,
+which asks Yahoo Finance's public chart endpoint for the stock and the S&P 500.
+Stan Weinstein's stage analysis uses about five years of weekly bars: it names the
+stage (1 to 4, A or B) from the 30-week average, its slope and the trend before it,
+and scores the stage, price against the average, up-week against down-week volume
+and Mansfield relative strength. Its chart shades each stage on two years of weekly
+candles. Mark Minervini's SEPA uses two years of daily bars: his 8-point trend
+template, a VCP base found from shrinking pullbacks on drying volume, and a breakout
+above the base's pivot on 1.5 times the 50-day volume, 1 point each. The chart marks
+the pullbacks, the pivot, the buy point and the stop, and the page lists what to wait
+for when there's no buy point. Check 8 stands in for IBD's RS Rating, which isn't
+public. The rules live in `WEINSTEIN` in `js/weinstein.js` and `MINERVINI` in
+`js/minervini.js`. More ways of analysing
 can be added to `ANALYSES` in `js/app.js`.
 
 Figures come from the `fundamentals` Edge Function, which reads SEC EDGAR's company

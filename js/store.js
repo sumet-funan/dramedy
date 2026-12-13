@@ -1,7 +1,7 @@
 // Data access. The Supabase and demo stores share one interface so the
 // interface code never needs to know which it is talking to.
 
-import { demoFundamentals } from './demo.js';
+import { demoFundamentals, demoHistory } from './demo.js';
 import { DUPLICATE_ROW, findDuplicates, sharesToFill } from './duplicates.js';
 
 const PAGE_SIZE = 1000;
@@ -144,6 +144,12 @@ function createSupabaseStore(client, userId, portfolioId) {
 
     async fetchFundamentals(ticker) {
       const { data, error } = await client.functions.invoke('fundamentals', { body: { ticker } });
+      if (error) throw error;
+      return data;
+    },
+
+    async fetchHistory(ticker, interval) {
+      const { data, error } = await client.functions.invoke('price-history', { body: { ticker, interval } });
       if (error) throw error;
       return data;
     },
@@ -297,6 +303,9 @@ export function createDemoStore({ transactions, statuses, holdings }) {
     // A made-up company, so nothing leaves the page in the demo.
     async fetchFundamentals(ticker) {
       return demoFundamentals(ticker);
+    },
+    async fetchHistory(ticker, interval) {
+      return demoHistory(ticker, interval);
     },
     async saveHoldings(listed, takenAt) {
       const now = new Date().toISOString();

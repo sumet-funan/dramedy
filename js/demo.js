@@ -1,6 +1,8 @@
 // Made-up data for ?demo, used to look at the app without signing in.
 // None of this is real, and none of it is ever saved.
 
+import { demoBars, demoIndex } from './demo-prices.js';
+
 const row = (id, occurred_at, type, ticker, amount_usd, shares = null) => ({
   id: String(id), occurred_at, type, ticker, amount_usd, shares, note: null,
 });
@@ -75,5 +77,15 @@ export function demoFundamentals(ticker) {
     },
     price: { value: 28 + (seed % 20), at: new Date().toISOString() },
     fetchedAt: new Date().toISOString(),
+  };
+}
+
+// Made-up weekly or daily bars for the chart-based analyses.
+export function demoHistory(ticker, interval) {
+  if (!DEMO_LISTED.test(ticker)) return { ticker, interval, found: false };
+  const seed = [...ticker].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const bars = interval === 'weekly' ? demoBars(260, 7, seed) : demoBars(500, 1, seed);
+  return {
+    ticker, interval, found: true, name: `${ticker} Demo Company`, bars, index: demoIndex(bars), fetchedAt: new Date().toISOString(),
   };
 }
