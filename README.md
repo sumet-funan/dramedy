@@ -144,7 +144,16 @@ above the base's pivot on 1.5 times the 50-day volume, 1 point each. The chart m
 the pullbacks, the pivot, the buy point and the stop, and the page lists what to wait
 for when there's no buy point. Check 8 stands in for IBD's RS Rating, which isn't
 public. The rules live in `WEINSTEIN` in `js/weinstein.js` and `MINERVINI` in
-`js/minervini.js`. More ways of analysing
+`js/minervini.js`.
+
+William O'Neil's CAN SLIM reads both: C (latest quarter's earnings a share against
+the same quarter a year before, with sales) and A (three years of annual earnings
+growth, with ROE) from SEC filings, where quarters are only the three-month figures
+a company reported; N (distance from the 52-week high), S (up-day against down-day
+volume), L (a year's return against the S&P 500) and M (the S&P 500 against its 50-
+and 200-day averages) from daily prices. I needs funds' 13F holdings, which the app
+doesn't read, so it always shows as not found. The rules live in `CANSLIM` in
+`js/canslim.js`. More ways of analysing
 can be added to `ANALYSES` in `js/app.js`.
 
 Figures come from the `fundamentals` Edge Function, which reads SEC EDGAR's company

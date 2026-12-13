@@ -66,12 +66,23 @@ export function demoFundamentals(ticker) {
       sources: [],
     };
   });
+  const quarters = Array.from({ length: 12 }, (_, index) => {
+    const month = (index % 4) * 3 + 3;
+    const year = 2023 + Math.floor(index / 4);
+    return {
+      end: `${year}-${String(month).padStart(2, '0')}-${month === 6 || month === 9 ? 30 : 31}`,
+      eps: Math.round((0.4 + index * (0.03 + (seed % 3) / 100)) * 100) / 100,
+      revenue: 3.5e8 + index * 2.4e7,
+      sources: [],
+    };
+  });
   return {
     ticker,
     cik: null,
     found: true,
     name: `${ticker} Demo Company`,
     years,
+    quarters,
     balance: {
       end: '2026-09-30', equity: 2e9, debt: 1.1e9 + (seed % 7) * 1e8, debtKind: 'total', cash: 4.2e8, sources: [],
     },

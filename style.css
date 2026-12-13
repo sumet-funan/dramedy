@@ -1999,3 +1999,7 @@ label.row:focus-within {
   stroke-width: 3px;
   stroke-linejoin: round;
 }
+
+.stack.tight {
+  gap: 10px;
+}

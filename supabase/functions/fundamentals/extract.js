@@ -11,6 +11,11 @@ const YEAR_DAYS = [350, 380];
 const ANNUAL_FORMS = new Set(['10-K', '10-K/A']);
 const BALANCE_FORMS = new Set(['10-K', '10-K/A', '10-Q', '10-Q/A']);
 export const YEARS_KEPT = 12;
+// A quarter runs 13 weeks, give or take, and 12 of them cover three years.
+const QUARTER_DAYS = [80, 100];
+const QUARTER_FORMS = new Set(['10-Q', '10-Q/A', '10-K', '10-K/A']);
+export const QUARTERS_KEPT = 12;
+const QUARTER_TAGS = { eps: 'eps', revenue: 'revenue' };
 
 // In order of preference. The first tag with a figure for a year gives that year's.
 export const TAGS = {
@@ -78,6 +83,21 @@ export function annualSeries(facts, choices) {
       && entry.start && isNumber(entry.val)
       && days(entry.start, entry.end) >= YEAR_DAYS[0] && days(entry.start, entry.end) <= YEAR_DAYS[1]);
     for (const [end, entry] of latestByEnd(yearly)) {
+      if (!found.has(end)) found.set(end, { value: entry.val, source: source(entry, choice[0]) });
+    }
+  }
+  return found;
+}
+
+// Three-month figures as reported, from 10-Qs and from 10-Ks that tag the last
+// quarter on its own. A fourth quarter never worked out from the year minus three.
+export function quarterlySeries(facts, choices) {
+  const found = new Map();
+  for (const choice of choices) {
+    const quarterly = entriesOf(facts, choice).filter((entry) => QUARTER_FORMS.has(entry.form)
+      && entry.start && isNumber(entry.val)
+      && days(entry.start, entry.end) >= QUARTER_DAYS[0] && days(entry.start, entry.end) <= QUARTER_DAYS[1]);
+    for (const [end, entry] of latestByEnd(quarterly)) {
       if (!found.has(end)) found.set(end, { value: entry.val, source: source(entry, choice[0]) });
     }
   }
@@ -157,6 +177,20 @@ export function extractFundamentals(facts) {
     return year;
   });
 
+  const quarterly = Object.fromEntries(Object.entries(QUARTER_TAGS)
+    .map(([name, tagsOf]) => [name, quarterlySeries(facts, TAGS[tagsOf])]));
+  const quarterEnds = [...new Set(Object.values(quarterly).flatMap((byEnd) => [...byEnd.keys()]))]
+    .sort().slice(-QUARTERS_KEPT);
+  const quarters = quarterEnds.map((end) => {
+    const quarter = { end, sources: [] };
+    for (const name of Object.keys(QUARTER_TAGS)) {
+      const found = quarterly[name].get(end);
+      quarter[name] = found ? found.value : null;
+      if (found) quarter.sources.push(found.source);
+    }
+    return quarter;
+  });
+
   const { debt, equity } = debtAndEquity(facts);
   // Cash from the same balance sheet as the debt and equity, or none.
   let cash = null;
@@ -167,6 +201,7 @@ export function extractFundamentals(facts) {
   return {
     name: facts?.entityName ?? null,
     years,
+    quarters,
     balance: {
       end: equity?.end ?? null,
       equity: equity?.value ?? null,

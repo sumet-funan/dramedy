@@ -119,3 +119,15 @@ test('cash comes from the same balance sheet as equity, inventory from each year
   assert.deepEqual(found.years.map((year) => year.inventory), [null, 40]);
   assert.equal(extractFundamentals(facts).balance.cash, null);
 });
+
+test('quarters are three-month figures only, from 10-Qs and 10-Ks', () => {
+  const withQuarters = structuredClone(facts);
+  withQuarters.facts['us-gaap'].EarningsPerShareDiluted.units['USD/shares'].push(
+    { start: '2024-01-01', end: '2024-03-31', val: 0.5, form: '10-Q', filed: '2024-05-01', accn: 'q1' },
+    { start: '2024-01-01', end: '2024-06-30', val: 1.1, form: '10-Q', filed: '2024-08-01', accn: 'h1' },
+    { start: '2024-10-01', end: '2024-12-31', val: 0.7, form: '10-K', filed: '2025-02-15', accn: 'k' },
+  );
+  const { quarters } = extractFundamentals(withQuarters);
+  assert.deepEqual(quarters.map((quarter) => [quarter.end, quarter.eps]), [['2024-03-31', 0.5], ['2024-12-31', 0.7]]);
+  assert.equal(quarters[0].revenue, null);
+});

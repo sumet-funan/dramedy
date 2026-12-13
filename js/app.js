@@ -18,11 +18,13 @@ import {
 } from './i18n.js';
 import { icon, svg } from './icons.js';
 import { analyzeBuffett, BUFFETT } from './buffett.js';
+import { analyzeCanslim, CANSLIM } from './canslim.js';
 import { analyzeLynch, LYNCH } from './lynch.js';
 import { analyzeMiller, MILLER } from './miller.js';
 import { analyzeMinervini } from './minervini.js';
 import { analyzeWeinstein } from './weinstein.js';
 import { readTradeImages } from './ocr.js';
+import { rsLine, sma } from './indicators.js';
 import { createDemoAccount, createSupabaseAccount } from './store.js';
 import { newTickers, tickerLines } from './ticker-check.js';
 import { matchesPeriod, periodOptions, settlePeriod } from './trade-filter.js';
@@ -99,7 +101,16 @@ const ANALYSES = [
     checklist: true,
     extra: (result) => section(t('analysis.buy.title'), buyPlan(result), t('analysis.buy.note')),
   },
+  {
+    id: 'canslim',
+    sources: ['filings', 'daily'],
+    input: (data) => ({ filings: data.filings, prices: data.daily }),
+    run: analyzeCanslim,
+    reason: canslimReason,
+    chart: canslimChart,
+  },
 ];
+const sourcesOf = (method) => method.sources ?? [method.source];
 // Filings change a few times a year, so they're kept for a day; prices for an hour.
 const ANALYSIS_SOURCES = {
   filings: { kept: 24 * 3600 * 1000, fetch: (ticker) => state.store.fetchFundamentals(ticker) },
@@ -108,7 +119,7 @@ const ANALYSIS_SOURCES = {
 };
 const ANALYSIS_TICKER = /^[A-Z0-9.-]{1,10}$/;
 // The version changes whenever the server sends new figures, so older copies are refetched.
-const FUNDAMENTALS_KEY = 'dramedy-analysis-4:';
+const FUNDAMENTALS_KEY = 'dramedy-analysis-5:';
 const SOURCES_SHOWN = 6;
 const CHART_YEARS = 10;
 
@@ -2042,20 +2053,22 @@ async function startAnalysis(typed, fresh = false) {
     render();
     return;
   }
-  const { source } = currentAnalysis();
   const known = state.analysis?.ticker === ticker && !fresh ? state.analysis.data : {};
   const analysis = { ticker, data: { ...known } };
+  const wanted = sourcesOf(currentAnalysis()).filter((source) => !analysis.data[source]);
   state.analysis = analysis;
   state.analyzing = true;
   render();
-  try {
-    const data = (!fresh && keptData(source, ticker)) || await ANALYSIS_SOURCES[source].fetch(ticker);
-    if (data?.error) throw new Error(data.error);
-    keepData(source, ticker, data);
-    analysis.data[source] = data;
-  } catch (error) {
-    analysis.error = describeError(error);
-  }
+  await Promise.all(wanted.map(async (source) => {
+    try {
+      const data = (!fresh && keptData(source, ticker)) || await ANALYSIS_SOURCES[source].fetch(ticker);
+      if (data?.error) throw new Error(data.error);
+      keepData(source, ticker, data);
+      analysis.data[source] = data;
+    } catch (error) {
+      analysis.error = describeError(error);
+    }
+  }));
   if (state.analysis !== analysis) return;
   state.analyzing = false;
   if (state.view === 'analyze') render();
@@ -2250,7 +2263,9 @@ function factorRow(method, factor, price) {
 
 // Bars of a per-share figure each fiscal year, with a ratio written under each bar
 // in the colour of its band. A negative figure hangs below the zero line.
-function barChart({ items, label, note, legend }) {
+function barChart({
+  items, label, note, legend, title = t(`analysis.chart.${state.analysisMethod}.title`),
+}) {
   const shown = items.slice(-CHART_YEARS);
   if (shown.length === 0) return h('div', { class: 'card card-note' }, t('analysis.notFound'));
 
@@ -2287,12 +2302,12 @@ function barChart({ items, label, note, legend }) {
         rx: 4,
       }),
       svg('text', { class: 'chart-value', x, y: item.value >= 0 ? y - 6 : y + 12 }, item.value.toFixed(2)),
-      svg('text', { class: 'chart-year', x, y: bottom + 28 }, `'${yearOf(item.end).slice(2)}`),
+      svg('text', { class: 'chart-year', x, y: bottom + 28 }, item.tag ?? `'${yearOf(item.end).slice(2)}`),
       svg('text', { class: `chart-payout ${item.band ?? 'unknown'}`, x, y: bottom + 46 }, item.short));
   }),
   svg('text', { class: 'chart-axis', x: 0, y: height - 6 }, label));
 
-  return section(t(`analysis.chart.${state.analysisMethod}.title`), h('div', { class: 'card chart-card' },
+  return section(title, h('div', { class: 'card chart-card' },
     chart,
     h('ul', { class: 'legend' }, legend.map(({ band, text }) => h('li', {},
       h('span', { class: `swatch ${band}`, 'aria-hidden': 'true' }), text)))), note);
@@ -2666,6 +2681,85 @@ function minerviniChart(result, data) {
     ])), t('analysis.chart.minervini.note'));
 }
 
+function canslimReason(factor) {
+  switch (factor.id) {
+    case 'canC': {
+      if (factor.epsGrowth === null) {
+        return t(factor.turnedProfit ? 'analysis.canC.turned' : 'analysis.canC.loss', {
+          eps: perShareText(factor.eps), end: factor.end,
+        });
+      }
+      return [
+        t('analysis.canC.reason', {
+          eps: perShareText(factor.eps), end: factor.end, percent: percentText(factor.epsGrowth),
+        }),
+        factor.revenueGrowth !== null && t('analysis.canC.sales', { percent: percentText(factor.revenueGrowth) }),
+        factor.accelerating !== null && t(factor.accelerating ? 'analysis.canC.faster' : 'analysis.canC.slower'),
+      ].filter(Boolean).join(' · ');
+    }
+    case 'canA':
+      return [
+        factor.loss
+          ? t('analysis.epsGrowth.loss', { from: perShareText(factor.from), to: perShareText(factor.to), years: factor.years })
+          : t('analysis.epsGrowth.reason', {
+            from: perShareText(factor.from), to: perShareText(factor.to), years: factor.years, percent: percentText(factor.value),
+          }),
+        factor.falls > 0 && t('analysis.canA.falls', { falls: factor.falls }),
+        t(factor.roe === null ? 'analysis.canA.noRoe' : 'analysis.canA.roe', {
+          roe: factor.roe === null ? '' : percentText(factor.roe), floor: percentText(CANSLIM.roeFloor),
+        }),
+      ].filter(Boolean).join(' · ');
+    case 'canN':
+      return t('analysis.canN.reason', { close: barPrice(factor.close), high: barPrice(factor.high), percent: percentText(factor.below) });
+    case 'canS':
+      return t('analysis.canS.reason', { ratio: factor.value.toFixed(2), up: factor.upDays, down: factor.downDays });
+    case 'canL':
+      return t('analysis.canL.reason', { stock: percentText(factor.stock), market: percentText(factor.market) });
+    case 'canM':
+      return t(`analysis.canM.${factor.state}`, {
+        close: factor.close.toFixed(2), ma50: factor.ma50.toFixed(2), ma200: factor.ma200.toFixed(2), date: factor.date,
+      });
+    default:
+      return '';
+  }
+}
+
+function canslimChart(result, data) {
+  const bands = { fast: '25%' };
+  const quarterly = barChart({
+    items: result.quarters.map((item) => ({
+      end: item.end,
+      tag: `${item.end.slice(2, 4)}/${item.end.slice(5, 7)}`,
+      value: item.eps,
+      band: item.epsGrowth === null ? (item.turnedProfit ? 'safe' : item.eps <= 0 ? 'risky' : 'unknown')
+        : item.epsGrowth >= 0.25 ? 'safe' : item.epsGrowth >= 0 ? 'watch' : 'risky',
+      short: item.epsGrowth === null ? '–' : `${item.epsGrowth > 0 ? '+' : ''}${Math.round(item.epsGrowth * 100)}%`,
+      note: item.epsGrowth === null ? t('analysis.notFound') : percentText(item.epsGrowth),
+    })),
+    title: t('analysis.chart.quarters.title'),
+    label: t('analysis.chart.quarterAxis'),
+    note: t('analysis.chart.quarterNote'),
+    legend: ['safe', 'watch', 'risky', 'unknown'].map((band) => ({ band, text: t(`analysis.quarterLegend.${band}`, bands) })),
+  });
+  const daily = data.daily;
+  if (!daily?.found) return quarterly;
+  const closes = daily.bars.map((bar) => bar.close);
+  const from = Math.max(0, daily.bars.length - CANSLIM.yearDays);
+  return h('div', { class: 'stack' },
+    quarterly,
+    section(t('analysis.chart.canslim.title'), h('div', { class: 'card chart-card' },
+      candleChart({
+        bars: daily.bars,
+        from,
+        averages: [{ id: 'ma50', values: sma(closes, 50) }, { id: 'ma200', values: sma(closes, 200) }],
+        rs: rsLine(daily.bars, daily.index),
+      }),
+      chartLegend([
+        { kind: 'ma50', text: t('analysis.legend.ma50') },
+        { kind: 'ma200', text: t('analysis.legend.ma200') },
+      ])), t('analysis.chart.canslim.note')));
+}
+
 function payoutText(item) {
   if (item.loss) return t('analysis.chart.loss');
   return item.ratio === null ? '–' : `${Math.round(item.ratio * 100)}%`;
@@ -2753,20 +2847,26 @@ function stockHeader(ticker, source, data, method) {
 
 function analysisResult({ ticker, data: all }) {
   const method = currentAnalysis();
-  const { source } = method;
-  const data = all[source];
-  if (!data) return null;
-  if (!data.found) {
+  const sources = sourcesOf(method);
+  if (sources.some((source) => !all[source])) return null;
+  const found = sources.filter((source) => all[source].found);
+  if (found.length === 0) {
+    const filings = sources[0] === 'filings' && sources.length === 1;
     return h('div', { class: 'card card-note' },
-      h('strong', {}, t(source === 'filings' ? 'analysis.noFilings' : 'analysis.noPrices', { ticker })),
+      h('strong', {}, t(filings ? 'analysis.noFilings' : 'analysis.noPrices', { ticker })),
       h('br'),
-      t(source === 'filings' ? 'analysis.noFilingsHint' : 'analysis.noPricesHint'));
+      t(filings ? 'analysis.noFilingsHint' : 'analysis.noPricesHint'));
   }
+  // A method that reads more than one source gets them all, by name.
+  const data = sources.length === 1 ? all[sources[0]] : all;
   const result = method.run(method.input(data));
-  const price = source === 'filings' ? data.price?.value ?? null : null;
+  const shownSource = found.includes('daily') ? 'daily' : found[0];
+  const price = sources.length === 1 && sources[0] === 'filings' ? data.price?.value ?? null : null;
 
   return h('div', { class: 'stack' },
-    stockHeader(ticker, source, data, method),
+    stockHeader(ticker, shownSource, all[shownSource], method),
+    found.length < sources.length && h('p', { class: 'row-warning' }, icon('alert'),
+      t(found.includes('filings') ? 'analysis.someMissing.prices' : 'analysis.someMissing.filings')),
     method.warning?.(result) && h('p', { class: 'row-warning' }, icon('alert'), method.warning(result)),
     scoreCard(result),
     method.summary && h('p', { class: 'card card-note category-note' }, method.summary(result)),
@@ -2776,15 +2876,16 @@ function analysisResult({ ticker, data: all }) {
     t(`analysis.factorsNote.${method.id}`)),
     method.extra?.(result),
     method.chart(result, data),
-    section(t('analysis.sources'), source === 'filings'
-      ? sourceList(data)
-      : h('p', { class: 'card card-note' }, t('analysis.priceSource', { date: data.bars.at(-1).date })),
+    section(t('analysis.sources'), h('div', { class: 'stack tight' },
+      found.includes('filings') && sourceList(all.filings),
+      found.filter((source) => source !== 'filings').map((source) => h('p', { class: 'card card-note' },
+        t('analysis.priceSource', { date: all[source].bars.at(-1).date })))),
     t('analysis.disclaimer')),
     h('button', {
       class: 'capsule waiting wide',
       type: 'button',
       onClick: () => startAnalysis(ticker, true),
-    }, t(source === 'filings' ? 'analysis.refresh' : 'analysis.refreshPrices')));
+    }, t(sources.includes('filings') ? 'analysis.refresh' : 'analysis.refreshPrices')));
 }
 
 function methodPicker() {
@@ -2793,7 +2894,8 @@ function methodPicker() {
     onChange: (event) => {
       state.analysisMethod = event.target.value;
       const { analysis } = state;
-      if (analysis && !analysis.data[currentAnalysis().source] && !state.analyzing) startAnalysis(analysis.ticker);
+      const missing = sourcesOf(currentAnalysis()).some((source) => !analysis?.data[source]);
+      if (analysis && missing && !state.analyzing) startAnalysis(analysis.ticker);
       else render();
     },
   }, ANALYSES.map((item) => h('option', {
