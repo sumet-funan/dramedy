@@ -85,3 +85,18 @@ test('tickers map to a padded company number', () => {
   assert.equal(cikFor(list, 'BRK.B'), '0000000099');
   assert.equal(cikFor(list, 'NOPE'), null);
 });
+
+test('each year takes the equity reported on its last day', () => {
+  const found = extractFundamentals(facts);
+  assert.deepEqual(found.years.map((year) => year.equity), [null, 900]);
+});
+
+test('revenue falls back through its tags year by year', () => {
+  const withRevenue = structuredClone(facts);
+  withRevenue.facts['us-gaap'].Revenues = { units: { USD: [fy(2022, 5000)] } };
+  withRevenue.facts['us-gaap'].RevenueFromContractWithCustomerExcludingAssessedTax = {
+    units: { USD: [fy(2022, 4999), fy(2023, 5500)] },
+  };
+  const found = extractFundamentals(withRevenue);
+  assert.deepEqual(found.years.map((year) => year.revenue), [5000, 5500]);
+});

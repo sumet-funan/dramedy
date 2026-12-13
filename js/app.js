@@ -17,7 +17,8 @@ import {
   LANGUAGES, applyLanguage, currentLanguage, plural, setLanguage, t,
 } from './i18n.js';
 import { icon, svg } from './icons.js';
-import { analyzeMiller, FACTORS, MILLER } from './miller.js';
+import { analyzeBuffett, BUFFETT } from './buffett.js';
+import { analyzeMiller, MILLER } from './miller.js';
 import { readTradeImages } from './ocr.js';
 import { createDemoAccount, createSupabaseAccount } from './store.js';
 import { newTickers, tickerLines } from './ticker-check.js';
@@ -53,12 +54,22 @@ const VIEWS = [
 // Each way of judging a stock. More can be added here, each with its own scoring
 // module, and the analysis page lets the viewer pick between them.
 const ANALYSES = [
-  { id: 'miller', run: analyzeMiller },
+  {
+    id: 'miller',
+    run: analyzeMiller,
+    reason: millerReason,
+    chart: millerChart,
+    warning: (result) => !result.paysDividend && t('analysis.noDividend'),
+  },
+  {
+    id: 'buffett', run: analyzeBuffett, reason: buffettReason, chart: buffettChart,
+  },
 ];
 const ANALYSIS_TICKER = /^[A-Z0-9.-]{1,10}$/;
 // Filings change a few times a year, so figures fetched today are kept for a day.
 const FUNDAMENTALS_KEPT_MS = 24 * 3600 * 1000;
-const FUNDAMENTALS_KEY = 'dramedy-fundamentals:';
+// The version changes whenever the server sends new figures, so older copies are refetched.
+const FUNDAMENTALS_KEY = 'dramedy-fundamentals-2:';
 const SOURCES_SHOWN = 6;
 const CHART_YEARS = 10;
 
@@ -2074,16 +2085,17 @@ function scoreRing(total) {
 }
 
 function scoreCard(result) {
-  const { total, used } = result;
+  const { total, used, fewest } = result;
+  const all = result.factors.length;
   const verdict = total === null
-    ? t('analysis.tooFew', { used, all: FACTORS.length, fewest: MILLER.fewestFactors })
-    : t(`analysis.verdict.${scoreTone(total)}`);
+    ? t('analysis.tooFew', { used, all, fewest })
+    : t(`analysis.verdict.${state.analysisMethod}.${scoreTone(total)}`);
   return h('div', { class: 'card score-card' },
     scoreRing(total),
     h('div', { class: 'score-text' },
       h('span', { class: 'tile-label' }, t('analysis.total')),
       h('span', { class: 'score-verdict' }, verdict),
-      h('span', { class: 'row-subtitle' }, t('analysis.used', { used, all: FACTORS.length }))));
+      h('span', { class: 'row-subtitle' }, t('analysis.used', { used, all }))));
 }
 
 function safetyReason(factor) {
@@ -2094,8 +2106,7 @@ function safetyReason(factor) {
   return `${parts.join(' · ')} → ${t(`analysis.band.${factor.band}`)}`;
 }
 
-function factorReason(factor, price) {
-  if (factor.score === null) return t('analysis.notFound');
+function millerReason(factor, price) {
   switch (factor.id) {
     case 'yield':
       return t('analysis.yield.reason', {
@@ -2125,70 +2136,142 @@ function factorReason(factor, price) {
   }
 }
 
-function factorRow(factor, price) {
+function buffettReason(factor, price) {
+  switch (factor.id) {
+    case 'roe':
+      if (factor.negativeEquity) return t('analysis.debt.negative');
+      return t('analysis.roe.reason', {
+        percent: percentText(factor.value), years: factor.years, above: factor.above,
+        lowest: percentText(factor.lowest), target: percentText(BUFFETT.roeGood),
+      });
+    case 'stability':
+      return t('analysis.stability.reason', { good: factor.good, years: factor.years, losses: factor.losses });
+    case 'epsGrowth':
+      if (factor.loss) {
+        return t('analysis.epsGrowth.loss', { from: perShareText(factor.from), to: perShareText(factor.to), years: factor.years });
+      }
+      return t('analysis.epsGrowth.reason', {
+        from: perShareText(factor.from), to: perShareText(factor.to), years: factor.years, percent: percentText(factor.value),
+      });
+    case 'netMargin':
+      return t('analysis.netMargin.reason', { percent: percentText(factor.value), years: factor.years });
+    case 'debt':
+      if (factor.loss) return t('analysis.debtYears.loss');
+      return t(factor.kind === 'noncurrent' ? 'analysis.debtYears.noncurrent' : 'analysis.debtYears.reason', {
+        years: factor.value.toFixed(1), date: factor.end,
+      });
+    case 'capex':
+      if (factor.loss) return t('analysis.capex.loss', { years: factor.years });
+      return t('analysis.capex.reason', { percent: percentText(factor.value), years: factor.years });
+    case 'buyback':
+      return t(factor.value <= 0 ? 'analysis.buyback.fell' : 'analysis.buyback.rose', {
+        percent: percentText(Math.abs(factor.value)), years: factor.years,
+      });
+    case 'price':
+      if (factor.loss) return t('analysis.price.loss');
+      return t('analysis.price.reason', {
+        eps: perShareText(factor.eps), price: priceText(price), percent: percentText(factor.value),
+        pe: (1 / factor.value).toFixed(1),
+      });
+    default:
+      return '';
+  }
+}
+
+function factorRow(method, factor, price) {
   const meter = h('span', { class: `meter-fill ${factor.score === null ? '' : scoreTone(factor.score)}` });
   meter.style.width = `${((factor.score ?? 0) / 10) * 100}%`;
   return h('li', { class: 'row factor-row' },
     h('div', { class: 'row-main' },
       h('span', { class: 'row-title' }, t(`analysis.factor.${factor.id}`)),
       h('span', { class: 'meter', 'aria-hidden': 'true' }, meter),
-      h('span', { class: `row-subtitle${factor.score === null ? ' missing' : ''}` }, factorReason(factor, price))),
+      h('span', { class: `row-subtitle${factor.score === null ? ' missing' : ''}` },
+        factor.score === null ? t('analysis.notFound') : method.reason(factor, price))),
     h('span', { class: 'row-amount factor-score' },
       factor.score === null ? '–' : scoreText(factor.score), h('small', {}, '/10')));
 }
 
-// Bars of the dividend per share each fiscal year, with the share of earnings paid
-// out written under each bar in the colour of its safety band.
-function dividendChart(payout) {
-  const shown = payout.slice(-CHART_YEARS);
+// Bars of a per-share figure each fiscal year, with a ratio written under each bar
+// in the colour of its band. A negative figure hangs below the zero line.
+function barChart({ items, label, note, legend }) {
+  const shown = items.slice(-CHART_YEARS);
   if (shown.length === 0) return h('div', { class: 'card card-note' }, t('analysis.notFound'));
 
   const width = 360;
   const height = 230;
   const top = 26;
-  const base = 170;
+  const bottom = 158;
   const slot = width / shown.length;
   const barWidth = Math.min(28, slot * 0.6);
-  const largest = Math.max(...shown.map((item) => item.dps), 0.0001);
+  const highest = Math.max(...shown.map((item) => item.value), 0);
+  const lowest = Math.min(...shown.map((item) => item.value), 0);
+  const span = Math.max(highest - lowest, 0.0001);
+  const yOf = (value) => top + ((highest - value) / span) * (bottom - top);
+  const zero = yOf(0);
 
   const chart = svg('svg', {
     class: 'dividend-chart',
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
-    'aria-label': shown.map((item) => `${yearOf(item.end)}: ${perShareText(item.dps)}, ${payoutLabel(item)}`).join('; '),
+    'aria-label': shown.map((item) => `${yearOf(item.end)}: ${item.value}, ${item.note}`).join('; '),
   },
-  svg('line', { class: 'chart-base', x1: 0, x2: width, y1: base, y2: base }),
+  svg('line', { class: 'chart-base', x1: 0, x2: width, y1: zero, y2: zero }),
   shown.map((item, index) => {
     const x = slot * index + slot / 2;
-    const barHeight = ((base - top) * item.dps) / largest;
+    const y = yOf(item.value);
+    const barTop = Math.min(y, zero);
     return svg('g', {},
       svg('rect', {
         class: `chart-bar ${item.band ?? 'unknown'}`,
         x: x - barWidth / 2,
-        y: base - barHeight,
+        y: barTop,
         width: barWidth,
-        height: Math.max(barHeight, 1),
+        height: Math.max(Math.abs(zero - y), 1),
         rx: 4,
       }),
-      svg('text', { class: 'chart-value', x, y: base - barHeight - 6 }, item.dps.toFixed(2)),
-      svg('text', { class: 'chart-year', x, y: base + 16 }, `'${yearOf(item.end).slice(2)}`),
-      svg('text', { class: `chart-payout ${item.band ?? 'unknown'}`, x, y: base + 34 }, payoutLabel(item, true)));
+      svg('text', { class: 'chart-value', x, y: item.value >= 0 ? y - 6 : y + 12 }, item.value.toFixed(2)),
+      svg('text', { class: 'chart-year', x, y: bottom + 28 }, `'${yearOf(item.end).slice(2)}`),
+      svg('text', { class: `chart-payout ${item.band ?? 'unknown'}`, x, y: bottom + 46 }, item.short));
   }),
-  svg('text', { class: 'chart-axis', x: 0, y: height - 6 }, t('analysis.chart.axis')));
+  svg('text', { class: 'chart-axis', x: 0, y: height - 6 }, label));
 
-  return h('div', { class: 'card chart-card' },
+  return section(t(`analysis.chart.${state.analysisMethod}.title`), h('div', { class: 'card chart-card' },
     chart,
-    h('ul', { class: 'legend' }, ['safe', 'watch', 'risky', 'unknown'].map((band) => h('li', {},
-      h('span', { class: `swatch ${band}`, 'aria-hidden': 'true' }),
-      t(`analysis.legend.${band}`, {
-        safe: percentText(MILLER.payoutSafe), risky: percentText(MILLER.payoutRisky),
-      })))));
+    h('ul', { class: 'legend' }, legend.map(({ band, text }) => h('li', {},
+      h('span', { class: `swatch ${band}`, 'aria-hidden': 'true' }), text)))), note);
 }
 
-function payoutLabel(item, short = false) {
+function payoutText(item) {
   if (item.loss) return t('analysis.chart.loss');
-  if (item.ratio === null) return short ? '–' : t('analysis.notFound');
-  return `${Math.round(item.ratio * 100)}%`;
+  return item.ratio === null ? '–' : `${Math.round(item.ratio * 100)}%`;
+}
+
+function millerChart(result) {
+  const bands = { safe: percentText(MILLER.payoutSafe), risky: percentText(MILLER.payoutRisky) };
+  return barChart({
+    items: result.payout.map((item) => ({
+      end: item.end, value: item.dps, band: item.band, short: payoutText(item), note: payoutText(item),
+    })),
+    label: t('analysis.chart.axis'),
+    note: t('analysis.chart.note'),
+    legend: ['safe', 'watch', 'risky', 'unknown'].map((band) => ({ band, text: t(`analysis.legend.${band}`, bands) })),
+  });
+}
+
+function buffettChart(result) {
+  const bands = { good: percentText(BUFFETT.roeGood), fair: percentText(BUFFETT.roeFair) };
+  return barChart({
+    items: result.roe.map((item) => ({
+      end: item.end,
+      value: item.eps,
+      band: item.band,
+      short: item.roe === null ? '–' : `${Math.round(item.roe * 100)}%`,
+      note: item.roe === null ? t('analysis.notFound') : `ROE ${percentText(item.roe)}`,
+    })),
+    label: t('analysis.chart.roeAxis'),
+    note: t('analysis.chart.roeNote'),
+    legend: ['safe', 'watch', 'risky', 'unknown'].map((band) => ({ band, text: t(`analysis.roeLegend.${band}`, bands) })),
+  });
 }
 
 function sourceList(data) {
@@ -2244,11 +2327,11 @@ function analysisResult({ ticker, data }) {
           h('span', { class: 'row-subtitle' }, latestYear
             ? t('analysis.latestYear', { date: latestYear })
             : t('analysis.notFound'))))),
-    !result.paysDividend && h('p', { class: 'row-warning' }, icon('alert'), t('analysis.noDividend')),
+    method.warning?.(result) && h('p', { class: 'row-warning' }, icon('alert'), method.warning(result)),
     scoreCard(result),
-    section(t('analysis.factors'), h('ul', { class: 'card' }, result.factors.map((factor) => factorRow(factor, price))),
-      t('analysis.factorsNote')),
-    section(t('analysis.chart.title'), dividendChart(result.payout), t('analysis.chart.note')),
+    section(t('analysis.factors'), h('ul', { class: 'card' }, result.factors.map((factor) => factorRow(method, factor, price))),
+      t(`analysis.factorsNote.${method.id}`)),
+    method.chart(result),
     section(t('analysis.sources'), sourceList(data), t('analysis.disclaimer')),
     h('button', {
       class: 'capsule waiting wide',

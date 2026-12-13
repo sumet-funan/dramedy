@@ -57,6 +57,9 @@ export function demoFundamentals(ticker) {
       dividendsPaid: dps * 1e8,
       operatingCash: 2.6e8 + index * 1e7,
       capex: 0.9e8,
+      revenue: 1.4e9 + index * 6e7,
+      dilutedShares: 1e8 - index * 1.2e6,
+      equity: 1.6e9 + index * 4e7,
       sources: [],
     };
   });

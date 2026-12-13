@@ -112,13 +112,19 @@ and renamed in More, but not deleted or merged there.
 
 ## Analysis
 
-The Analyze tab scores a US stock against Lowell Miller's dividend ideas: yield,
+The Analyze tab can score a US stock against Lowell Miller's dividend ideas: yield,
 dividend growth, yield plus growth, dividend safety (payout of earnings and of free
 cash flow), debt to equity and consistency. Each factor scores 0 to 10, and the
 overall score is the average of the factors that could be scored, shown only when
 at least four could. The thresholds are this app's reading of those ideas and live
-in `MILLER` in `js/miller.js`. More ways of analysing can be added to `ANALYSES` in
-`js/app.js`.
+in `MILLER` in `js/miller.js`.
+
+It can also score a stock against Warren Buffett's ideas: return on equity over ten
+years, steady earnings, earnings growth, profit margin, years of profit to pay off
+long-term debt, capital spending against profit, the change in diluted shares, and
+the earnings yield at today's price. The overall score needs at least five of the
+eight. Its thresholds live in `BUFFETT` in `js/buffett.js`. More ways of analysing
+can be added to `ANALYSES` in `js/app.js`.
 
 Figures come from the `fundamentals` Edge Function, which reads SEC EDGAR's company
 facts: the numbers tagged in the company's own 10-K and 10-Q filings. A figure the

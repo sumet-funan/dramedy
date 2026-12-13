@@ -29,6 +29,13 @@ export const TAGS = {
   ],
   operatingCash: [['NetCashProvidedByUsedInOperatingActivities', 'USD']],
   capex: [['PaymentsToAcquirePropertyPlantAndEquipment', 'USD']],
+  revenue: [
+    ['Revenues', 'USD'],
+    ['RevenueFromContractWithCustomerExcludingAssessedTax', 'USD'],
+    ['RevenueFromContractWithCustomerIncludingAssessedTax', 'USD'],
+    ['SalesRevenueNet', 'USD'],
+  ],
+  dilutedShares: [['WeightedAverageNumberOfDilutedSharesOutstanding', 'shares']],
 };
 
 const DEBT_TOTAL = ['LongTermDebt', 'USD'];
@@ -127,6 +134,16 @@ export function extractFundamentals(facts) {
       const found = series[name].get(end);
       year[name] = found ? found.value : null;
       if (found) sources.push(found.source);
+    }
+    // The owners' equity on the day the fiscal year ended, for return on equity.
+    year.equity = null;
+    for (const choice of EQUITY) {
+      const found = instantOn(facts, choice, end);
+      if (found) {
+        year.equity = found.value;
+        sources.push(found.source);
+        break;
+      }
     }
     year.sources = sources;
     return year;

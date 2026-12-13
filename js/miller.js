@@ -170,6 +170,7 @@ export function analyzeMiller({ price, years = [], balance = null }) {
     factors,
     total,
     used: scored.length,
+    fewest: MILLER.fewestFactors,
     payout: payoutSeries(years),
     paysDividend: latestPaid !== null,
   };
