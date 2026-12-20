@@ -506,7 +506,18 @@ function tabBar() {
     }, icon(item.id), h('span', {}, t(`tab.${item.id}`)))));
 }
 
+// The splash in index.html stays up until the first screen is drawn, then fades.
+function hideSplash() {
+  const splash = document.getElementById('splash');
+  if (!splash || splash.classList.contains('leaving')) return;
+  splash.classList.add('leaving');
+  splash.addEventListener('transitionend', () => splash.remove(), { once: true });
+  // Reduced motion turns transitions off, so transitionend never comes.
+  setTimeout(() => splash.remove(), 700);
+}
+
 function render() {
+  hideSplash();
   const view = VIEWS.find((item) => item.id === state.view);
   const title = t(`title.${view.id}`);
   const notice = state.notice;
@@ -2953,6 +2964,7 @@ function renderMore() {
 }
 
 function renderLogin(message, typedEmail = '') {
+  hideSplash();
   const status = h('p', { class: 'login-status', role: 'status' }, message ?? '');
   const email = h('input', {
     name: 'email',
@@ -3029,7 +3041,7 @@ async function openApp(session) {
 
 async function start() {
   applyLanguage();
-  root.querySelector('.loading').textContent = t('loading');
+  document.querySelector('#splash .loading').textContent = t('loading');
   window.addEventListener('scroll', updateNavbar, { passive: true });
 
   if (isDemo) {

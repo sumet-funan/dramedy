@@ -10,7 +10,7 @@ export const LANGUAGES = [
 
 export const messages = {
   en: {
-    loading: 'Loading…',
+    loading: 'Loading',
     language: 'Language',
     sections: 'Sections',
     demo: 'Demo',
@@ -597,7 +597,7 @@ export const messages = {
   },
 
   th: {
-    loading: 'กำลังโหลด…',
+    loading: 'กำลังโหลด',
     language: 'ภาษา',
     sections: 'เมนูหลัก',
     demo: 'ตัวอย่าง',

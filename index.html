@@ -24,7 +24,16 @@
       <span class="glow glow-two"></span>
       <span class="glow glow-three"></span>
     </div>
-    <div id="app"><p class="loading">Loading…</p></div>
+    <div id="splash" class="splash" role="status" aria-live="polite">
+      <div class="splash-mark" aria-hidden="true">
+        <span class="splash-ring"></span>
+        <span class="splash-orb"></span>
+        <svg class="splash-star" viewBox="0 0 64 64"><path d="M32 12l5.5 14.5L52 32l-14.5 5.5L32 52l-5.5-14.5L12 32l14.5-5.5z"/></svg>
+      </div>
+      <p class="splash-name">Dramedy</p>
+      <p class="splash-text"><span class="loading">Loading</span><span class="splash-dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
+    </div>
+    <div id="app"></div>
     <noscript>This app needs JavaScript.</noscript>
     <script src="vendor/supabase.js"></script>
     <script type="module" src="js/app.js"></script>
