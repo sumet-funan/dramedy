@@ -300,8 +300,12 @@ const ENGLISH_TITLES = [
   [/Sell/g, ' ขาย '],
   [/Exchange/g, ' แลกเงิน '],
   [/Fee/g, ' ค่าธรรมเนียม '],
-  [/Deduct|Receive|Transfer-(?:in|out)/g, ' '],
+  [/U[Ss] Stocks|Commission/g, ' '],
+  [/Rebate/g, ' คืนค่าคอมมิชชัน '],
+  [/Auto-Transfer/g, ' โอนเงินอัตโนมัติ '],
+  [/Deduct|Receive|Auto Transfer (?:In|Out)|Transfer-(?:in|out)/g, ' '],
 ];
+const MIXED_TICKER = /(?<![A-Za-z])[A-Z]+[a-z][A-Z]+(?![A-Za-z])/g;
 const toThaiTitle = (title) => ENGLISH_TITLES
   .reduce((text, [english, thai]) => text.replace(english, thai), title);
 
@@ -354,7 +358,9 @@ export function linesFromItems(items) {
         && box.y0 >= amount.y0 - height * 0.8 && (box.y0 + box.y1) / 2 < titleEnd)
       .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
 
-    const title = toThaiTitle([before, ...titles.map((box) => box.text)].filter(Boolean).join(' '));
+    const readTitle = toThaiTitle([before, ...titles.map((box) => box.text)].filter(Boolean).join(' '));
+    // One small letter among a ticker's capitals, as in AoAA, is a capital misread.
+    const title = readTitle.replace(MIXED_TICKER, (word) => word.toUpperCase());
     // Small letters left over are an English title not seen before, or a misread one.
     const oddTitle = /[a-z]/.test(title);
     const titleScore = Math.min(before ? amount.score : 1, ...titles.map((box) => box.score));
@@ -371,7 +377,7 @@ export function linesFromItems(items) {
       thai: title.replace(/\s/g, ''),
       doubtAmount: amount.score < SURE_SCORE || unit !== 'USD' || oddTitle,
       doubtDate: Boolean(date) && date.score < SURE_SCORE,
-      doubtTicker: Boolean(ticker) && (titleScore < SURE_SCORE || oddTitle),
+      doubtTicker: Boolean(ticker) && (titleScore < SURE_SCORE || oddTitle || title !== readTitle),
     };
   });
 }

@@ -503,3 +503,37 @@ test('marks an English title it does not know', () => {
   ]);
   assert.equal(line.doubtAmount, true);
 });
+
+test('reads an English rebate and automatic transfers', () => {
+  const lines = linesFromItems([
+    box('Us Stocks Commission', 257, 960, 750, 1015),
+    box('+0.12 USD', 920, 960, 1140, 1012),
+    box('Rebate', 257, 1025, 420, 1080),
+    box('Receive', 257, 1100, 401, 1146),
+    box('9 Jun 2026 - 09:08:07 AM', 706, 1098, 1140, 1144),
+    box('Auto-Transfer', 257, 1300, 560, 1355),
+    box('+12.34 USD', 900, 1300, 1140, 1352),
+    box('Auto Transfer In', 257, 1376, 540, 1422),
+    box('8 Jun 2026 - 09:08:07 PM', 706, 1376, 1140, 1420),
+    box('Auto-Transfer', 257, 1500, 560, 1555),
+    box('-23.45 USD', 900, 1500, 1140, 1552),
+    box('Auto Transfer Out', 257, 1576, 560, 1622),
+    box('7 Jun 2026 - 09:08:07 PM', 706, 1576, 1140, 1620),
+  ]);
+  const rows = readTradeRows([lines], []);
+  assert.deepEqual(rows.map((r) => [r.type, r.ticker, r.amount]), [
+    ['commission_refund', '', 0.12], ['deposit', '', 12.34], ['withdrawal', '', 23.45],
+  ]);
+  assert.equal(rows.some((r) => r.checkAmount || r.checkDate || r.checkTicker), false);
+});
+
+test('mends a small letter inside a ticker but marks it', () => {
+  const [line] = linesFromItems([
+    box('Buy AAoAA', 256, 960, 560, 1015),
+    box('-1.23 USD', 900, 960, 1138, 1012),
+    box('5 Jun 2026 - 01:02:03 PM', 707, 1036, 1140, 1078),
+  ]);
+  const [row] = readTradeRows([[line]], []);
+  assert.deepEqual([row.type, row.ticker], ['buy', 'AAOAA']);
+  assert.deepEqual([row.checkTicker, row.checkAmount], [true, false]);
+});
