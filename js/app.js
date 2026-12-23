@@ -1268,6 +1268,14 @@ function tradeImport() {
         return;
       }
 
+      const ready = rows.map((entry) => reviewedRow(entry).row).filter(Boolean);
+      const saved = findDuplicates(ready, state.transactions)
+        .filter((found) => found?.kind === 'same').length;
+      if (saved === rows.length) {
+        show(t('tradeImage.allSaved', { count: saved }));
+        return;
+      }
+
       state.tradeDraft = rows;
       state.tradeNote = plural('tradeImage.read', rows.length);
     } catch (error) {
@@ -1319,7 +1327,9 @@ const checkedButton = (onClick) => h('button', {
   onClick,
 }, t('check.done'));
 
-const waitingRows = (list) => [...list.children].filter((row) => checksOf(row).length > 0);
+// A row already saved is skipped, so nothing in it needs checking.
+const waitingRows = (list) => [...list.children]
+  .filter((row) => row.dataset.skipped !== 'true' && checksOf(row).length > 0);
 
 // The button stays pressable while rows wait, so it can lead to the next one.
 function showWaiting(list, button, label) {
@@ -1469,8 +1479,10 @@ function matchText(row, found) {
 
 function tradeReview() {
   let typing = null;
+  let finished = false;
 
   const finish = () => {
+    finished = true;
     clearTimeout(typing);
     state.tradeDraft = [];
     state.tradeNote = '';
@@ -1484,6 +1496,9 @@ function tradeReview() {
   const matches = h('p', { class: 'row-warning holding-note', role: 'status', hidden: true });
 
   // Pairing runs across the list, so one row's edit can change another's match.
+  // Rows already saved start out of sight. They stay in the list, because switching
+  // portfolio can make them new, and a row that becomes one while typing stays shown.
+  let first = true;
   const showMatches = () => {
     const items = [...list.children].map((item) => ({ item, ...reviewedRow(reviewEntry(item)) }));
     const ready = items.filter(({ row }) => row);
@@ -1496,9 +1511,12 @@ function tradeReview() {
       line.textContent = text.get(item) ?? '';
       line.hidden = !line.textContent;
       item.classList.toggle('similar', kind.get(item) === 'similar');
-      item.dataset.skipped = String(kind.get(item) === 'same');
+      const skipped = kind.get(item) === 'same';
+      item.dataset.skipped = String(skipped);
+      item.hidden = skipped && (first || item.hidden);
       showSharesNeed(item);
     }
+    first = false;
 
     const count = (wanted) => found.filter((match) => match?.kind === wanted).length;
     const waiting = waitingRows(list).length;
@@ -1525,7 +1543,9 @@ function tradeReview() {
 
   const update = () => {
     clearTimeout(typing);
-    if (!list.isConnected) return;
+    // Taking a focused field off the page fires its change event, which must not
+    // bring back rows that were just saved.
+    if (finished || !list.isConnected) return;
     saveDraft();
     showProgress();
   };
