@@ -399,3 +399,38 @@ test('keeps a row cut off at the bottom, with its date to check', () => {
   assert.equal(rows[1].ticker, 'BBBB');
   assert.equal(rows[1].checkDate, true);
 });
+
+test('tax on a dividend is tax, not a dividend', () => {
+  assert.equal(readType('ภาษีหักณที่จ่ายเงินปันผลAAAA', 'AAAA', '-'), 'withholding');
+  assert.equal(readType('เงินปันผลAAAA', 'AAAA', '+'), 'dividend');
+});
+
+test('two months read apart move back even when the day does not rise', () => {
+  const dates = settleDates([
+    { day: 9, time: '10:00:00', year: 2026, month: 8 },
+    { day: 4, time: '09:00:00', year: 2026, month: 8 },
+    { day: 4, time: '11:00:00', year: 2026, month: 7 },
+    { day: 30, time: '12:00:00', year: 2026, month: 6 },
+  ]);
+  assert.deepEqual(dates.map((date) => date.date), [
+    '2026-09-09T10:00:00', '2026-09-04T09:00:00', '2026-08-04T11:00:00', '2026-07-30T12:00:00',
+  ]);
+  assert.equal(dates.some((date) => date.doubtful), false);
+});
+
+test('leaves the word under a title, month headings and icons out of the title', () => {
+  const lines = linesFromItems([
+    box('เงินปันผล AAAA', 260, 760, 600, 805),
+    box('+1.23 USD', 900, 760, 1135, 805),
+    box('S', 132, 790, 173, 835, 0.43),
+    box('$', 138, 800, 168, 838),
+    box('รับเงิน', 260, 835, 370, 876),
+    box('12 ก.ย. 69 - 10:11:12 น.', 720, 836, 1136, 873),
+    box('สิงหาคม 2569', 68, 1000, 352, 1046),
+    box('ซื้อ AAAA', 258, 1130, 480, 1195),
+    box('-12.34 USD', 900, 1140, 1135, 1188),
+    box('ตัดเงิน', 260, 1216, 371, 1261),
+    box('3 ส.ค. 69 - 09:08:07 น.', 770, 1219, 1137, 1259),
+  ]);
+  assert.deepEqual(lines.map((line) => line.thai), ['เงินปันผลAAAA', 'ซื้อAAAA']);
+});

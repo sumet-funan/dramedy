@@ -105,8 +105,9 @@ export function readMonth(text) {
 // a ticker that wasn't read must not turn a trade into money moving.
 export function readType(thai, label, sign) {
   if (FEE_TYPES[label] && !TRADE_TITLE.test(thai)) return FEE_TYPES[label];
-  if (/ป.{0,2}นผล/.test(thai)) return 'dividend';
+  // Tax on a dividend is titled ภาษีหัก ณ ที่จ่ายเงินปันผล, so tax comes first.
   if (/ภาษี/.test(thai)) return 'withholding';
+  if (/ป.{0,2}นผล/.test(thai)) return 'dividend';
   if (/ถอน/.test(thai)) return 'withdrawal';
   if (/คืน/.test(thai)) return 'commission_refund';
   if (/แลก/.test(thai)) return sign === '+' ? 'fx_in' : 'fx_out';
@@ -142,11 +143,19 @@ function mostCommon(values) {
 export function settleDates(rows) {
   let monthsBack = 0;
   let lastDay = null;
+  let lastMonth = null;
   const placed = rows.map((row) => {
     // With no time the whole line was misread, so its day says nothing about the rest.
     const day = row.time === null ? null : row.day;
-    if (day !== null && lastDay !== null && day > lastDay) monthsBack += 1;
+    const read = row.month !== null && row.year !== null ? row.year * 12 + row.month : null;
+    // Two months read one or two apart say how far back the list went, even when
+    // the day doesn't rise, as from the 4th of one month to the 4th of the last.
+    // A bigger gap is more likely a misread, so then the days decide.
+    const gap = read !== null && lastMonth !== null ? lastMonth - read : null;
+    if (gap === 1 || gap === 2) monthsBack += gap;
+    else if (gap !== 0 && day !== null && lastDay !== null && day > lastDay) monthsBack += 1;
     if (day !== null) lastDay = day;
+    if (read !== null) lastMonth = read;
     return { ...row, monthsBack, usedDay: row.day ?? lastDay };
   });
 
@@ -260,7 +269,7 @@ const isDate = (text) => TIME.test(text) || MONTH_WORD.test(text) || /\d{1,2}:\d
 
 // Groups the text boxes the reader found into the broker's rows. Each row hangs off
 // its amount, on the right: the title is to its left, starting on the same line and
-// sometimes wrapping to a second, and the date is under it. A row cut off at the
+// sometimes wrapping to a second, and the date is under the amount. A row cut off at the
 // bottom keeps what was read, so its missing date is marked for checking.
 export function linesFromItems(items) {
   const boxes = items.map(boxOf).filter((box) => box.text);
@@ -276,14 +285,20 @@ export function linesFromItems(items) {
     // A title read in the same box as its amount sits in front of it.
     const before = amount.text.slice(0, amount.text.length - whole.length).trim();
 
-    const titles = rest
-      .filter((box) => box.x1 <= amount.x0 + height && !isDate(box.text)
-        && box.y0 >= amount.y0 - height * 0.8 && box.y0 < next - height * 0.5)
-      .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
     const date = rest
       .filter((box) => box.x1 >= amount.x0 && isDate(box.text)
         && box.y0 >= amount.y1 - height * 0.3 && box.y0 < next - height * 0.3)
       .sort((a, b) => a.y0 - b.y0)[0];
+    // The title ends above the date's line, which also holds a word such as
+    // ตัดเงิน under the title, and a month heading can follow below. An icon reads
+    // as a lone symbol or letter, usually with a low score.
+    const titleEnd = date ? date.y0 : amount.y1 + height * 1.5;
+    const titles = rest
+      .filter((box) => box.x1 <= amount.x0 + height && !isDate(box.text)
+        && /[A-Zก-๙]/.test(box.text) && box.text.replace(/\s/g, '').length > 1
+        && box.score >= 0.5
+        && box.y0 >= amount.y0 - height * 0.8 && (box.y0 + box.y1) / 2 < titleEnd)
+      .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
 
     const title = [before, ...titles.map((box) => box.text)].filter(Boolean).join(' ');
     const titleScore = Math.min(before ? amount.score : 1, ...titles.map((box) => box.score));
