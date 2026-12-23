@@ -1,0 +1,369 @@
+/* Every colour of the app, one pair of blocks a palette: light, then dark.
+   js/theme.js puts data-palette and data-theme on the page. A palette also works on
+   any element inside it, which is how the choices under More show themselves.
+   A light block names every token, a dark one those that change.
+   tests/theme.test.mjs checks that, and the contrast of text on each of them. */
+
+/* A rice field: by morning, and at night with fireflies over it. */
+:root,
+[data-palette="field"] {
+  color-scheme: light;
+  --sky-top: #f4f7d9;
+  --sky-bottom: #dcebb0;
+  --hill-far: #d3e59b;
+  --hill-mid: #bfd982;
+  --hill-near: #f0da6c;
+  --firefly: transparent;
+  --card: #ffffff;
+  --bar: rgba(255, 255, 255, 0.86);
+  --fill: rgba(27, 90, 49, 0.1);
+  --fill-strong: #ffffff;
+  --ink: #16301c;
+  --ink-2: #334b30;
+  --ink-3: #465a3c;
+  --separator: rgba(22, 48, 28, 0.14);
+  --edge: rgba(22, 48, 28, 0.08);
+  --baseline: rgba(22, 48, 28, 0.32);
+  --tint: #1b5a31;
+  --gain-ink: #0a7636;
+  --loss-ink: #b3253a;
+  --warn-ink: #964600;
+  --gain-bar: #2f944c;
+  --loss-bar: #d5453f;
+  --line-blue: #2b6fd9;
+  --shadow: 0 1px 2px rgba(22, 48, 28, 0.08);
+  --accent: #ffd02e;
+  --on-accent: #17351d;
+  --accent-soft: rgba(255, 208, 46, 0.25);
+  --lead: #ffd02e;
+  --field: #14502a;
+  --field-line: rgba(255, 224, 105, 0.13);
+  --field-ink-2: #e4efcf;
+  --field-ink-3: #cfe0b6;
+  --mono-1: #1f6b3a;
+  --mono-2: #6a6b0c;
+  --mono-3: #0d6b63;
+  --mono-4: #3d5a1c;
+  --mono-5: #875400;
+}
+
+[data-theme="dark"][data-palette="field"],
+[data-theme="dark"] [data-palette="field"] {
+  color-scheme: dark;
+  --sky-top: #0b1a11;
+  --sky-bottom: #12281a;
+  --hill-far: #122b1b;
+  --hill-mid: #163420;
+  --hill-near: #1b3e25;
+  --firefly: #ffe169;
+  --card: #1d3a27;
+  --bar: rgba(22, 46, 30, 0.86);
+  --fill: rgba(226, 245, 190, 0.11);
+  --fill-strong: rgba(226, 245, 190, 0.22);
+  --ink: #f6f9e8;
+  --ink-2: #d3dfbd;
+  --ink-3: #b1c19b;
+  --separator: rgba(226, 245, 190, 0.14);
+  --edge: rgba(226, 245, 190, 0.1);
+  --baseline: rgba(226, 245, 190, 0.32);
+  --tint: #ffdc55;
+  --gain-ink: #8ee59c;
+  --loss-ink: #ffa8a2;
+  --warn-ink: #ffb871;
+  --gain-bar: #55b96b;
+  --loss-bar: #ee6a62;
+  --line-blue: #74b2ff;
+  --shadow: none;
+}
+
+/* Dusk: violet hills under a pink sky. */
+[data-palette="twilight"] {
+  color-scheme: light;
+  --sky-top: #f5effe;
+  --sky-bottom: #fbe4f0;
+  --hill-far: #e9dafb;
+  --hill-mid: #d9c5f7;
+  --hill-near: #ffcadf;
+  --firefly: transparent;
+  --card: #ffffff;
+  --bar: rgba(255, 255, 255, 0.86);
+  --fill: rgba(84, 48, 214, 0.1);
+  --fill-strong: #ffffff;
+  --ink: #1b1333;
+  --ink-2: #463c68;
+  --ink-3: #514673;
+  --separator: rgba(27, 19, 51, 0.14);
+  --edge: rgba(27, 19, 51, 0.08);
+  --baseline: rgba(27, 19, 51, 0.32);
+  --tint: #5430d6;
+  --gain-ink: #0b6b3f;
+  --loss-ink: #b0204f;
+  --warn-ink: #8f5200;
+  --gain-bar: #2f8f5b;
+  --loss-bar: #d92f63;
+  --line-blue: #1f77b8;
+  --shadow: 0 1px 2px rgba(27, 19, 51, 0.08);
+  --accent: #ff9ecb;
+  --on-accent: #2a1040;
+  --accent-soft: rgba(255, 158, 203, 0.25);
+  --lead: #ff9ecb;
+  --field: #3b1f8f;
+  --field-line: rgba(255, 170, 215, 0.14);
+  --field-ink-2: #e6dcff;
+  --field-ink-3: #d4c6fa;
+  --mono-1: #5a37c8;
+  --mono-2: #1f6590;
+  --mono-3: #9a2f7c;
+  --mono-4: #2f4fb8;
+  --mono-5: #a32c58;
+}
+
+[data-theme="dark"][data-palette="twilight"],
+[data-theme="dark"] [data-palette="twilight"] {
+  color-scheme: dark;
+  --sky-top: #0e0a24;
+  --sky-bottom: #1a1038;
+  --hill-far: #1c1240;
+  --hill-mid: #231750;
+  --hill-near: #301d5c;
+  --firefly: #ffc4e1;
+  --card: #2a1f54;
+  --bar: rgba(33, 24, 70, 0.86);
+  --fill: rgba(232, 222, 255, 0.11);
+  --fill-strong: rgba(232, 222, 255, 0.22);
+  --ink: #f6f3ff;
+  --ink-2: #d3ccf2;
+  --ink-3: #b6adde;
+  --separator: rgba(232, 222, 255, 0.14);
+  --edge: rgba(232, 222, 255, 0.1);
+  --baseline: rgba(232, 222, 255, 0.32);
+  --tint: #c8b8ff;
+  --gain-ink: #7ee2b0;
+  --loss-ink: #ff9db4;
+  --warn-ink: #ffcf70;
+  --gain-bar: #4bb384;
+  --loss-bar: #ef5f86;
+  --line-blue: #74c4ff;
+  --shadow: none;
+}
+
+/* The sea: shallow water over pale sand, lit from below at night. */
+[data-palette="sea"] {
+  color-scheme: light;
+  --sky-top: #e8f7f8;
+  --sky-bottom: #c9eaef;
+  --hill-far: #b5e0e8;
+  --hill-mid: #98d3de;
+  --hill-near: #f3dfae;
+  --firefly: transparent;
+  --card: #ffffff;
+  --bar: rgba(255, 255, 255, 0.86);
+  --fill: rgba(7, 90, 120, 0.1);
+  --fill-strong: #ffffff;
+  --ink: #0d2b38;
+  --ink-2: #27434f;
+  --ink-3: #344e59;
+  --separator: rgba(13, 43, 56, 0.14);
+  --edge: rgba(13, 43, 56, 0.08);
+  --baseline: rgba(13, 43, 56, 0.32);
+  --tint: #075a78;
+  --gain-ink: #0a6f3c;
+  --loss-ink: #b3253a;
+  --warn-ink: #8a4a00;
+  --gain-bar: #2f944c;
+  --loss-bar: #d5453f;
+  --line-blue: #7a4bd0;
+  --shadow: 0 1px 2px rgba(13, 43, 56, 0.08);
+  --accent: #6fe0dc;
+  --on-accent: #06303a;
+  --accent-soft: rgba(60, 196, 192, 0.25);
+  --lead: #6fe0dc;
+  --field: #0b4a63;
+  --field-line: rgba(140, 240, 235, 0.14);
+  --field-ink-2: #d3ecf2;
+  --field-ink-3: #bcdde6;
+  --mono-1: #0b6480;
+  --mono-2: #0d6b63;
+  --mono-3: #2b5aa6;
+  --mono-4: #3f5a6a;
+  --mono-5: #6a4fa8;
+}
+
+[data-theme="dark"][data-palette="sea"],
+[data-theme="dark"] [data-palette="sea"] {
+  color-scheme: dark;
+  --sky-top: #06141d;
+  --sky-bottom: #0b2230;
+  --hill-far: #0d2a39;
+  --hill-mid: #103342;
+  --hill-near: #143f50;
+  --firefly: #9df0ea;
+  --card: #143547;
+  --bar: rgba(15, 42, 57, 0.86);
+  --fill: rgba(200, 238, 248, 0.11);
+  --fill-strong: rgba(200, 238, 248, 0.22);
+  --ink: #eef9fc;
+  --ink-2: #c3dce4;
+  --ink-3: #a3c1cc;
+  --separator: rgba(200, 238, 248, 0.14);
+  --edge: rgba(200, 238, 248, 0.1);
+  --baseline: rgba(200, 238, 248, 0.32);
+  --tint: #7fe6e1;
+  --gain-ink: #8ee5a4;
+  --loss-ink: #ffa8a8;
+  --warn-ink: #ffc67a;
+  --gain-bar: #4fb878;
+  --loss-bar: #ee6a6a;
+  --line-blue: #bda8ff;
+  --shadow: none;
+}
+
+/* Thai tea: orange, with milk poured in at the bottom. */
+[data-palette="tea"] {
+  color-scheme: light;
+  --sky-top: #fff4e4;
+  --sky-bottom: #ffe3c4;
+  --hill-far: #ffd6ac;
+  --hill-mid: #fbc48c;
+  --hill-near: #fff6ea;
+  --firefly: transparent;
+  --card: #ffffff;
+  --bar: rgba(255, 255, 255, 0.86);
+  --fill: rgba(135, 53, 5, 0.1);
+  --fill-strong: #ffffff;
+  --ink: #35190c;
+  --ink-2: #52321f;
+  --ink-3: #5d3c29;
+  --separator: rgba(53, 25, 12, 0.14);
+  --edge: rgba(53, 25, 12, 0.08);
+  --baseline: rgba(53, 25, 12, 0.32);
+  --tint: #873505;
+  --gain-ink: #0a6e35;
+  --loss-ink: #b01f45;
+  --warn-ink: #6a5600;
+  --gain-bar: #2f944c;
+  --loss-bar: #d43a55;
+  --line-blue: #2b6fd9;
+  --shadow: 0 1px 2px rgba(53, 25, 12, 0.08);
+  --accent: #ff9a3d;
+  --on-accent: #341504;
+  --accent-soft: rgba(255, 154, 61, 0.25);
+  --lead: #ff9a3d;
+  --field: #6b2a0c;
+  --field-line: rgba(255, 205, 150, 0.14);
+  --field-ink-2: #fbe3cd;
+  --field-ink-3: #f3d0b2;
+  --mono-1: #96400a;
+  --mono-2: #7a5a06;
+  --mono-3: #4b6a1e;
+  --mono-4: #a03a2a;
+  --mono-5: #6b4a38;
+}
+
+[data-theme="dark"][data-palette="tea"],
+[data-theme="dark"] [data-palette="tea"] {
+  color-scheme: dark;
+  --sky-top: #1a0d06;
+  --sky-bottom: #2a160b;
+  --hill-far: #321a0d;
+  --hill-mid: #3b1f10;
+  --hill-near: #472613;
+  --firefly: #ffd3a1;
+  --card: #43261a;
+  --bar: rgba(51, 28, 18, 0.86);
+  --fill: rgba(255, 226, 196, 0.11);
+  --fill-strong: rgba(255, 226, 196, 0.22);
+  --ink: #fff5ea;
+  --ink-2: #ecd3bd;
+  --ink-3: #d3b299;
+  --separator: rgba(255, 226, 196, 0.14);
+  --edge: rgba(255, 226, 196, 0.1);
+  --baseline: rgba(255, 226, 196, 0.32);
+  --tint: #ffb46b;
+  --gain-ink: #97e39a;
+  --loss-ink: #ffaab4;
+  --warn-ink: #f2e07c;
+  --gain-bar: #5cb868;
+  --loss-bar: #f0697c;
+  --line-blue: #8cbcff;
+  --shadow: none;
+}
+
+/* Ink on paper. Only gains, losses and warnings keep a colour. */
+[data-palette="mono"] {
+  color-scheme: light;
+  --sky-top: #f7f7f5;
+  --sky-bottom: #e9eae9;
+  --hill-far: #e0e2e1;
+  --hill-mid: #d5d8d7;
+  --hill-near: #cacecd;
+  --firefly: transparent;
+  --card: #ffffff;
+  --bar: rgba(255, 255, 255, 0.86);
+  --fill: rgba(36, 41, 45, 0.1);
+  --fill-strong: #ffffff;
+  --ink: #16181a;
+  --ink-2: #3a3e41;
+  --ink-3: #464b4e;
+  --separator: rgba(22, 24, 26, 0.14);
+  --edge: rgba(22, 24, 26, 0.08);
+  --baseline: rgba(22, 24, 26, 0.32);
+  --tint: #24292d;
+  --gain-ink: #0a6e35;
+  --loss-ink: #b3253a;
+  --warn-ink: #8a4a00;
+  --gain-bar: #2f944c;
+  --loss-bar: #d5453f;
+  --line-blue: #2b6fd9;
+  --shadow: 0 1px 2px rgba(22, 24, 26, 0.08);
+  --accent: #25292c;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(127, 138, 146, 0.25);
+  --lead: #ffffff;
+  --field: #1f2326;
+  --field-line: rgba(255, 255, 255, 0.08);
+  --field-ink-2: #dfe3e5;
+  --field-ink-3: #c6ccd0;
+  --mono-1: #3a4147;
+  --mono-2: #565d63;
+  --mono-3: #2b3035;
+  --mono-4: #4a4f54;
+  --mono-5: #666c71;
+}
+
+[data-theme="dark"][data-palette="mono"],
+[data-theme="dark"] [data-palette="mono"] {
+  color-scheme: dark;
+  --sky-top: #0c0d0e;
+  --sky-bottom: #151718;
+  --hill-far: #1a1c1e;
+  --hill-mid: #1f2224;
+  --hill-near: #262a2c;
+  --firefly: transparent;
+  --card: #26292c;
+  --bar: rgba(29, 32, 34, 0.86);
+  --fill: rgba(235, 240, 243, 0.11);
+  --fill-strong: rgba(235, 240, 243, 0.22);
+  --ink: #f5f6f7;
+  --ink-2: #d0d4d7;
+  --ink-3: #aeb4b8;
+  --separator: rgba(235, 240, 243, 0.14);
+  --edge: rgba(235, 240, 243, 0.1);
+  --baseline: rgba(235, 240, 243, 0.32);
+  --tint: #e6eaec;
+  --gain-ink: #8ee5a4;
+  --loss-ink: #ffa8a8;
+  --warn-ink: #ffc67a;
+  --gain-bar: #4fb878;
+  --loss-bar: #ee6a6a;
+  --line-blue: #74b2ff;
+  --shadow: none;
+  --accent: #e6eaec;
+  --on-accent: #16181a;
+  --field: #2f3438;
+  --mono-1: #50575d;
+  --mono-2: #5e656b;
+  --mono-3: #484e54;
+  --mono-4: #666d73;
+  --mono-5: #575c61;
+}

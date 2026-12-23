@@ -51,6 +51,9 @@ const TYPE_GLYPHS = {
 };
 
 // Add opens from the + button instead of the tab bar, which keeps to five tabs.
+// js/theme.js runs before the page is drawn, so the colours never flash.
+const theme = globalThis.dramedyTheme;
+
 const VIEWS = [
   { id: 'overview', render: renderOverview },
   { id: 'stocks', render: renderStocks },
@@ -3197,9 +3200,40 @@ function renderAnalyze() {
     !analysis && !state.analyzing && h('p', { class: 'section-footer' }, t('analysis.intro')));
 }
 
+// The colours change in place, so the page is not drawn again.
+function pickAppearance(event, set, value) {
+  set(value);
+  for (const button of event.currentTarget.parentElement.children) {
+    button.setAttribute('aria-pressed', button === event.currentTarget ? 'true' : 'false');
+  }
+}
+
+function appearance() {
+  return section(t('theme.title'), h('div', { class: 'card appearance' },
+    h('div', { class: 'palettes', role: 'group', 'aria-label': t('theme.title') },
+      theme.palettes.map((id) => h('button', {
+        type: 'button',
+        class: 'palette',
+        'aria-pressed': id === theme.palette ? 'true' : 'false',
+        onClick: (event) => pickAppearance(event, theme.setPalette, id),
+      },
+      h('span', { class: 'palette-view', 'data-palette': id, 'aria-hidden': 'true' },
+        h('span', { class: 'palette-card' }),
+        h('span', { class: 'palette-dot' })),
+      h('span', {}, t(`theme.${id}`))))),
+    h('div', { class: 'segmented', role: 'group', 'aria-label': t('theme.mode') },
+      theme.modes.map((id) => h('button', {
+        type: 'button',
+        'aria-pressed': id === theme.mode ? 'true' : 'false',
+        onClick: (event) => pickAppearance(event, theme.setMode, id),
+      }, t(`theme.${id}`))))),
+  t('theme.footer'));
+}
+
 function renderMore() {
   return h('div', { class: 'stack' },
     portfolioList(),
+    appearance(),
     saveTarget(),
     section(t('data.title'), h('div', { class: 'card' },
       h('label', { class: 'row row-button' },
