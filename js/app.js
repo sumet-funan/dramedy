@@ -1365,7 +1365,9 @@ const removeButton = (onClick) => h('button', {
 }, icon('close'));
 
 // Read from the row as it stands, because the type, ticker and date can all change.
+// A row that will be skipped changes nothing, so it needs no count.
 const rowNeedsShares = (row) => {
+  if (row.dataset.skipped === 'true') return false;
   const type = fieldOf(row, 'type').value;
   const date = fieldOf(row, 'date').value;
   return Boolean(date) && needsShareCount(
@@ -1374,10 +1376,21 @@ const rowNeedsShares = (row) => {
   );
 };
 
+const missingShares = (list) => [...list.children]
+  .filter((row) => rowNeedsShares(row) && !fieldOf(row, 'shares').value.trim());
+
+function showSharesNeed(row) {
+  const shares = fieldOf(row, 'shares');
+  const needed = rowNeedsShares(row);
+  shares.placeholder = t(needed ? 'form.required' : 'form.optional');
+  row.querySelector('.sell-all-slot').replaceChildren(...[
+    needed && fieldOf(row, 'type').value === 'sell' && sellAllButton(tickerOf(row), shares),
+  ].filter(Boolean));
+}
+
 function reviewRow(entry, onRemove, onChecked) {
   const hint = h('p', { class: 'holding-hint', hidden: true });
   const match = h('p', { class: 'holding-match', hidden: true });
-  const sellAll = h('div', { class: 'sell-all-slot' });
   const settle = (field) => settleRow(row, field);
 
   const refresh = () => {
@@ -1385,14 +1398,7 @@ function reviewRow(entry, onRemove, onChecked) {
     fieldOf(row, 'ticker').hidden = !needsTicker(type);
     fieldOf(row, 'shares').closest('label').hidden = !usesShares(type);
     if (!needsTicker(type)) settle('ticker');
-
-    const shares = fieldOf(row, 'shares');
-    const needed = rowNeedsShares(row);
-    shares.required = needed;
-    shares.placeholder = t(needed ? 'form.required' : 'form.optional');
-    sellAll.replaceChildren(...[
-      needed && type === 'sell' && sellAllButton(tickerOf(row), shares),
-    ].filter(Boolean));
+    showSharesNeed(row);
   };
 
   const row = h('li', {
@@ -1427,7 +1433,7 @@ function reviewRow(entry, onRemove, onChecked) {
     holdingField('shares', t('form.shares'), {
       min: '0', inputmode: 'decimal', placeholder: t('form.optional'), value: entry.shares ?? '',
     })),
-  sellAll);
+  h('div', { class: 'sell-all-slot' }));
 
   settle('');
   refresh();
@@ -1490,12 +1496,16 @@ function tradeReview() {
       line.textContent = text.get(item) ?? '';
       line.hidden = !line.textContent;
       item.classList.toggle('similar', kind.get(item) === 'similar');
+      item.dataset.skipped = String(kind.get(item) === 'same');
+      showSharesNeed(item);
     }
 
     const count = (wanted) => found.filter((match) => match?.kind === wanted).length;
     const waiting = waitingRows(list).length;
+    const missing = missingShares(list).length;
     matches.textContent = [
       waiting > 0 && t('tradeImage.doubtful', { count: waiting }),
+      missing > 0 && t('tradeImage.missingShares', { count: missing }),
       count('same') > 0 && t('tradeImage.sameCount', { count: count('same') }),
       count('similar') > 0 && t('tradeImage.similarCount', { count: count('similar') }),
     ].filter(Boolean).join(' ');
@@ -1542,6 +1552,11 @@ function tradeReview() {
   const showProgress = () => {
     showMatches();
     showWaiting(list, save, t('tradeImage.save'));
+    const missing = missingShares(list).length;
+    if (missing > 0 && waitingRows(list).length === 0) {
+      save.textContent = plural('tradeImage.addShares', missing);
+      save.classList.add('waiting');
+    }
   };
 
   const cancel = () => {
@@ -1560,7 +1575,10 @@ function tradeReview() {
 
     const problems = results
       .map(({ row, error }, index) => ({
-        error: error ?? (!row.shares && rowNeedsShares(items[index]) ? t('trade.needsShares') : null),
+        // An amount with too many decimals would otherwise be rounded unseen.
+        error: items[index].querySelector('input:invalid')?.validationMessage
+          || error
+          || (!row.shares && rowNeedsShares(items[index]) ? t('trade.needsShares') : null),
         index,
       }))
       .filter(({ error }) => error);
@@ -1587,7 +1605,11 @@ function tradeReview() {
 
   showProgress();
 
-  return h('form', { class: 'stack', onSubmit: submit, onInput: typed, onChange: update },
+  // The page marks what's missing itself, because a phone's own bubble is easy to
+  // miss in a long list.
+  return h('form', {
+    class: 'stack', novalidate: true, onSubmit: submit, onInput: typed, onChange: update,
+  },
     section(null, h('div', { class: 'card' }, note, matches, list), t('tradeImage.footer')),
     save,
     h('button', { class: 'text-button', type: 'button', onClick: cancel }, t('tradeImage.cancel')));
