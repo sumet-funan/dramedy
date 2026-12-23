@@ -96,7 +96,8 @@ export function holdingsFromItems(items) {
       const next = results[index + 1];
       const end = next ? middle(next) - (next.y1 - next.y0) * 2.5 : Infinity;
       return readStock(result, boxes, end);
-    }).filter((stock) => stock.ticker),
+      // Scrolled halfway off the top, a row has only the column headings above it.
+    }).filter((stock) => stock.ticker && (stock.value !== null || stock.percent !== null)),
   };
 }
 

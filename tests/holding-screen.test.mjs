@@ -101,3 +101,15 @@ test('screenshots of one list are put together', () => {
 test('the history screen is not taken for holdings', () => {
   assert.deepEqual(holdingsFromItems([box('ซื้อ AAAA', 280, 800, 480), box('-20.00 USD', 950, 800, 1136)]).stocks, []);
 });
+
+test('a row scrolled halfway off the top does not take its name from the headings', () => {
+  const image = holdingsFromItems([
+    box('3 สินทรัพย์', 66, 700, 229, 38),
+    box('(บSD)', 495, 700, 797, 44),
+    box('% กำไรและมูลค่า', 905, 700, 1138, 44),
+    box('C 20.00%', 188, 788, 363, 45),
+    box('(-30.00 USD)', 916, 785, 1136, 53),
+    ...stock(960, 'BBBB', '1,150.00', '-8.00%', '(-100.00 USD)'),
+  ]);
+  assert.deepEqual(image.stocks.map(({ ticker }) => ticker), ['BBBB']);
+});
