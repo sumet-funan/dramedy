@@ -1,89 +1,110 @@
-/* Dawn is the light theme, Starlight the dark one. Text and chart colours are
-   checked for contrast against the card colour over the brightest part of the sky. */
+/* A rice field: by morning in the light theme, with fireflies over it in the dark
+   one. Yellow is kept for what to press and for the one figure that leads a page.
+   Text colours are checked for contrast on the card, and on every hill. */
+@font-face {
+  font-family: Anuphan;
+  src: url("vendor/anuphan/anuphan-thai-wght-normal.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: swap;
+  unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+
+@font-face {
+  font-family: Anuphan;
+  src: url("vendor/anuphan/anuphan-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+
 :root {
   color-scheme: light;
-  --sky-top: #f5effe;
-  --sky-bottom: #fdeef6;
-  --glow-a: #c9b8ff;
-  --glow-b: #ffc9de;
-  --glow-c: #b6e4ff;
-  --star: rgba(106, 69, 245, 0.28);
-  --card: rgba(255, 255, 255, 0.74);
-  --bar: rgba(255, 255, 255, 0.62);
-  --fill: rgba(76, 58, 140, 0.1);
-  --fill-strong: rgba(255, 255, 255, 0.95);
-  --ink: #1b1333;
-  --ink-2: #463c68;
-  --ink-3: #5f5582;
-  --separator: rgba(60, 40, 120, 0.14);
-  --edge: rgba(255, 255, 255, 0.75);
-  --baseline: rgba(60, 40, 120, 0.3);
-  --tint: #5a37e6;
-  --gain-ink: #0b6b3f;
-  --loss-ink: #b0204f;
-  --warn-ink: #8f5200;
-  --gain-bar: #2b6fd9;
-  --loss-bar: #d92f63;
-  --shadow: 0 10px 30px rgba(74, 48, 160, 0.12);
-  --hero-glow: 0 16px 44px rgba(106, 69, 245, 0.24);
+  --sky-top: #f4f7d9;
+  --sky-bottom: #dcebb0;
+  --hill-far: #d3e59b;
+  --hill-mid: #bfd982;
+  --hill-near: #f0da6c;
+  --firefly: transparent;
+  --card: #ffffff;
+  --bar: rgba(255, 255, 255, 0.86);
+  --fill: rgba(38, 92, 40, 0.1);
+  --fill-strong: #ffffff;
+  --ink: #16301c;
+  --ink-2: #334b30;
+  --ink-3: #465a3c;
+  --separator: rgba(22, 48, 28, 0.14);
+  --edge: rgba(22, 48, 28, 0.08);
+  --baseline: rgba(22, 48, 28, 0.32);
+  --tint: #1b5a31;
+  --gain-ink: #0a7636;
+  --loss-ink: #b3253a;
+  --warn-ink: #964600;
+  --gain-bar: #2f944c;
+  --loss-bar: #d5453f;
+  --line-blue: #2b6fd9;
+  --shadow: 0 1px 2px rgba(22, 48, 28, 0.08);
+  --accent: #ffd02e;
+  --on-accent: #17351d;
+  --field: #14502a;
+  --field-line: rgba(255, 224, 105, 0.13);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --sky-top: #0a0720;
-    --sky-bottom: #1a0f3a;
-    --glow-a: #4a36b0;
-    --glow-b: #7a2c86;
-    --glow-c: #15548a;
-    --star: rgba(255, 255, 255, 0.85);
-    --card: rgba(29, 23, 64, 0.72);
-    --bar: rgba(24, 18, 56, 0.6);
-    --fill: rgba(255, 255, 255, 0.1);
-    --fill-strong: rgba(255, 255, 255, 0.2);
-    --ink: #f6f3ff;
-    --ink-2: #d3ccf2;
-    --ink-3: #aea5d6;
-    --separator: rgba(255, 255, 255, 0.12);
-    --edge: rgba(255, 255, 255, 0.14);
-    --baseline: rgba(255, 255, 255, 0.28);
-    --tint: #c2b2ff;
-    --gain-ink: #7ee2b0;
-    --loss-ink: #ff9db4;
-    --warn-ink: #ffcf70;
-    --gain-bar: #3f8ef0;
-    --loss-bar: #ef4f7b;
-    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-    --hero-glow: 0 16px 50px rgba(122, 84, 255, 0.35);
+    --sky-top: #0b1a11;
+    --sky-bottom: #12281a;
+    --hill-far: #122b1b;
+    --hill-mid: #163420;
+    --hill-near: #1b3e25;
+    --firefly: #ffe169;
+    --card: #1d3a27;
+    --bar: rgba(22, 46, 30, 0.86);
+    --fill: rgba(226, 245, 190, 0.11);
+    --fill-strong: rgba(226, 245, 190, 0.22);
+    --ink: #f6f9e8;
+    --ink-2: #d3dfbd;
+    --ink-3: #b1c19b;
+    --separator: rgba(226, 245, 190, 0.14);
+    --edge: rgba(226, 245, 190, 0.1);
+    --baseline: rgba(226, 245, 190, 0.32);
+    --tint: #ffdc55;
+    --gain-ink: #8ee59c;
+    --loss-ink: #ffa8a2;
+    --warn-ink: #ffb871;
+    --gain-bar: #55b96b;
+    --loss-bar: #ee6a62;
+    --line-blue: #74b2ff;
+    --shadow: none;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --sky-top: #0a0720;
-  --sky-bottom: #1a0f3a;
-  --glow-a: #4a36b0;
-  --glow-b: #7a2c86;
-  --glow-c: #15548a;
-  --star: rgba(255, 255, 255, 0.85);
-  --card: rgba(29, 23, 64, 0.72);
-  --bar: rgba(24, 18, 56, 0.6);
-  --fill: rgba(255, 255, 255, 0.1);
-  --fill-strong: rgba(255, 255, 255, 0.2);
-  --ink: #f6f3ff;
-  --ink-2: #d3ccf2;
-  --ink-3: #aea5d6;
-  --separator: rgba(255, 255, 255, 0.12);
-  --edge: rgba(255, 255, 255, 0.14);
-  --baseline: rgba(255, 255, 255, 0.28);
-  --tint: #c2b2ff;
-  --gain-ink: #7ee2b0;
-  --loss-ink: #ff9db4;
-  --warn-ink: #ffcf70;
-  --gain-bar: #3f8ef0;
-  --loss-bar: #ef4f7b;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  --hero-glow: 0 16px 50px rgba(122, 84, 255, 0.35);
+  --sky-top: #0b1a11;
+  --sky-bottom: #12281a;
+  --hill-far: #122b1b;
+  --hill-mid: #163420;
+  --hill-near: #1b3e25;
+  --firefly: #ffe169;
+  --card: #1d3a27;
+  --bar: rgba(22, 46, 30, 0.86);
+  --fill: rgba(226, 245, 190, 0.11);
+  --fill-strong: rgba(226, 245, 190, 0.22);
+  --ink: #f6f9e8;
+  --ink-2: #d3dfbd;
+  --ink-3: #b1c19b;
+  --separator: rgba(226, 245, 190, 0.14);
+  --edge: rgba(226, 245, 190, 0.1);
+  --baseline: rgba(226, 245, 190, 0.32);
+  --tint: #ffdc55;
+  --gain-ink: #8ee59c;
+  --loss-ink: #ffa8a2;
+  --warn-ink: #ffb871;
+  --gain-bar: #55b96b;
+  --loss-bar: #ee6a62;
+  --line-blue: #74b2ff;
+  --shadow: none;
 }
 
 * {
@@ -101,7 +122,7 @@ body {
   margin: 0;
   min-height: 100dvh;
   color: var(--ink);
-  font: 17px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font: 17px/1.4 Anuphan, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
 }
@@ -188,10 +209,8 @@ button {
   width: 92px;
   height: 92px;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 28%, #fff 0, rgba(255, 255, 255, 0) 34%),
-    linear-gradient(135deg, #6ad7ff, #6a45f5 48%, #ff5fa8);
-  box-shadow: 0 0 44px rgba(138, 101, 255, 0.7), 0 0 110px rgba(255, 95, 168, 0.35);
+  background: var(--accent);
+  box-shadow: 0 0 0 10px rgba(255, 208, 46, 0.25);
   animation: splash-breathe 2.4s ease-in-out infinite;
 }
 
@@ -200,7 +219,7 @@ button {
   width: 132px;
   height: 132px;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0 62%, rgba(106, 215, 255, 0.2) 70%, #c2b2ff 88%, #ff5fa8 100%);
+  background: conic-gradient(from 0deg, transparent 0 62%, var(--tint) 100%);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   animation: splash-spin 1.4s linear infinite;
@@ -209,8 +228,7 @@ button {
 .splash-star {
   width: 40px;
   height: 40px;
-  fill: #fff;
-  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.8));
+  fill: var(--on-accent);
   animation: splash-twinkle 2.4s ease-in-out infinite;
 }
 
@@ -218,12 +236,8 @@ button {
   font-size: 34px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  background: linear-gradient(90deg, var(--ink) 0%, var(--tint) 45%, #ff5fa8 55%, var(--ink) 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: splash-in 0.6s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards, splash-shine 3s 0.7s ease-in-out infinite;
+  color: var(--ink);
+  animation: splash-in 0.6s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 .splash-text {
@@ -272,11 +286,6 @@ button {
   50% { transform: rotate(45deg) scale(0.86); }
 }
 
-@keyframes splash-shine {
-  0%, 100% { background-position: 100% 0; }
-  50% { background-position: 0 0; }
-}
-
 @keyframes splash-dot {
   0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
   40% { opacity: 1; transform: translateY(-3px); }
@@ -291,70 +300,44 @@ button {
   pointer-events: none;
 }
 
-.glow {
+/* Terraces, one behind the other. They stay still, so the page above them is what
+   moves. */
+.hill {
   position: absolute;
-  width: 90vmax;
-  height: 90vmax;
+  width: 190vmax;
+  height: 120vmax;
   border-radius: 50%;
-  opacity: 1;
-  will-change: transform;
 }
 
-.glow-one {
-  top: -45vmax;
-  left: -30vmax;
-  background: radial-gradient(closest-side, var(--glow-a), transparent);
-  animation: drift-one 26s ease-in-out infinite alternate;
+.hill-far {
+  top: 62%;
+  left: -20vmax;
+  background: var(--hill-far);
 }
 
-.glow-two {
-  top: 5vh;
-  right: -45vmax;
-  background: radial-gradient(closest-side, var(--glow-b), transparent);
-  animation: drift-two 32s ease-in-out infinite alternate;
+.hill-mid {
+  top: 74%;
+  right: -30vmax;
+  background: var(--hill-mid);
 }
 
-.glow-three {
-  bottom: -55vmax;
-  left: -15vmax;
-  background: radial-gradient(closest-side, var(--glow-c), transparent);
-  animation: drift-three 38s ease-in-out infinite alternate;
+.hill-near {
+  top: 88%;
+  left: -70vmax;
+  background: var(--hill-near);
 }
 
-.stars {
+.fireflies {
   position: absolute;
   inset: 0;
   background-image:
-    radial-gradient(1.5px 1.5px at 12% 18%, var(--star), transparent),
-    radial-gradient(1px 1px at 28% 62%, var(--star), transparent),
-    radial-gradient(1.5px 1.5px at 41% 9%, var(--star), transparent),
-    radial-gradient(1px 1px at 56% 37%, var(--star), transparent),
-    radial-gradient(2px 2px at 67% 14%, var(--star), transparent),
-    radial-gradient(1px 1px at 74% 71%, var(--star), transparent),
-    radial-gradient(1.5px 1.5px at 86% 44%, var(--star), transparent),
-    radial-gradient(1px 1px at 93% 22%, var(--star), transparent),
-    radial-gradient(1.5px 1.5px at 8% 84%, var(--star), transparent),
-    radial-gradient(1px 1px at 47% 92%, var(--star), transparent);
-  background-size: 340px 340px;
-  animation: twinkle 7s ease-in-out infinite alternate;
-}
-
-@keyframes drift-one {
-  to {
-    transform: translate(14vmax, 10vmax) scale(1.12);
-  }
-}
-
-@keyframes drift-two {
-  to {
-    transform: translate(-16vmax, 12vmax) scale(0.92);
-  }
-}
-
-@keyframes drift-three {
-  to {
-    transform: translate(12vmax, -10vmax) scale(1.08);
-  }
+    radial-gradient(3px 3px at 14% 46%, var(--firefly), transparent),
+    radial-gradient(2px 2px at 31% 71%, var(--firefly), transparent),
+    radial-gradient(2.5px 2.5px at 52% 58%, var(--firefly), transparent),
+    radial-gradient(2px 2px at 69% 83%, var(--firefly), transparent),
+    radial-gradient(3px 3px at 84% 52%, var(--firefly), transparent),
+    radial-gradient(2px 2px at 93% 74%, var(--firefly), transparent);
+  animation: twinkle 5s ease-in-out infinite alternate;
 }
 
 @keyframes twinkle {
@@ -426,7 +409,6 @@ button {
 }
 
 .large-title {
-  font-family: -apple-system-headline, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-size: 34px;
   font-weight: 700;
   line-height: 1.15;
@@ -450,8 +432,6 @@ button {
 
 /* Grouped lists */
 .card {
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
   overflow: hidden;
   border: 0.5px solid var(--edge);
   border-radius: 20px;
@@ -553,7 +533,6 @@ button {
 
 .row-amount {
   flex: none;
-  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -566,6 +545,11 @@ button {
   color: var(--loss-ink);
 }
 
+/* A card that is itself a button keeps the card's own ground. */
+.card.row {
+  background: var(--card);
+}
+
 .row-icon {
   display: grid;
   flex: none;
@@ -573,8 +557,8 @@ button {
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #6a45f5, #b5349f);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .row-icon .icon {
@@ -583,7 +567,8 @@ button {
 }
 
 .row-icon.warn {
-  background: linear-gradient(135deg, #b4650a, #b5349f);
+  background: #a34a00;
+  color: #fff;
 }
 
 .action {
@@ -619,7 +604,7 @@ label.row:focus-within {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--m-a, #6a45f5), var(--m-b, #b5349f));
+  background: var(--m, #1f6b3a);
   color: #fff;
   font-size: 15px;
   font-weight: 700;
@@ -627,23 +612,19 @@ label.row:focus-within {
 }
 
 .monogram[data-tint="1"] {
-  --m-a: #4b3fd8;
-  --m-b: #1f6fc0;
+  --m: #6a6b0c;
 }
 
 .monogram[data-tint="2"] {
-  --m-a: #a0307f;
-  --m-b: #6a45f5;
+  --m: #0d6b63;
 }
 
 .monogram[data-tint="3"] {
-  --m-a: #1b6f9e;
-  --m-b: #5a37e6;
+  --m: #3d5a1c;
 }
 
 .monogram[data-tint="4"] {
-  --m-a: #b02a62;
-  --m-b: #7a2fc0;
+  --m: #875400;
 }
 
 .monogram.quiet {
@@ -653,53 +634,27 @@ label.row:focus-within {
 }
 
 /* Overview */
-/* White text stays above 5:1 on every stop of this gradient, in both themes. */
+/* The figure that leads a page sits on a deep green field, ploughed along the
+   contours. It looks the same in both themes, so it sets its own text colours. */
+.hero,
+.assets {
+  --ink: #ffffff;
+  --ink-2: #e4efcf;
+  --ink-3: #cfe0b6;
+  --separator: rgba(255, 255, 255, 0.28);
+  --gain-ink: #a4efa0;
+  --loss-ink: #ffb9b3;
+  --warn-ink: #ffca8c;
+  border: 0;
+  border-radius: 24px;
+  background:
+    repeating-radial-gradient(ellipse 130% 150% at 108% 118%, transparent 0 15px, var(--field-line) 15px 16.5px),
+    var(--field);
+  color: var(--ink);
+}
+
 .hero {
-  position: relative;
-  overflow: hidden;
   padding: 24px 22px 26px;
-  border: 0.5px solid rgba(255, 255, 255, 0.28);
-  border-radius: 28px;
-  background: linear-gradient(135deg, #2c1fa8, #6a2bd0 52%, #b5349f);
-  box-shadow: var(--hero-glow);
-  color: #fff;
-}
-
-.hero::before {
-  content: "";
-  position: absolute;
-  top: -70%;
-  right: -35%;
-  width: 95%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 150, 215, 0.42), transparent);
-  animation: breathe 8s ease-in-out infinite alternate;
-}
-
-.hero::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(1.5px 1.5px at 72% 22%, #fff, transparent),
-    radial-gradient(1px 1px at 86% 58%, #fff, transparent),
-    radial-gradient(2px 2px at 92% 16%, #fff, transparent),
-    radial-gradient(1px 1px at 62% 78%, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 78% 86%, #fff, transparent),
-    radial-gradient(1px 1px at 54% 12%, #fff, transparent);
-  animation: twinkle 5s ease-in-out infinite alternate;
-}
-
-@keyframes breathe {
-  to {
-    transform: scale(1.18) translate(-6%, 8%);
-  }
-}
-
-.hero > * {
-  position: relative;
-  z-index: 1;
 }
 
 .hero-label {
@@ -717,7 +672,7 @@ label.row:focus-within {
 
 .hero-value {
   margin: 6px 0 4px;
-  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  color: var(--accent);
   font-size: clamp(38px, 12vw, 52px);
   font-weight: 700;
   line-height: 1.1;
@@ -727,7 +682,7 @@ label.row:focus-within {
 
 .hero-hint {
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--ink-3);
 }
 
 .tiles {
@@ -743,8 +698,6 @@ label.row:focus-within {
 }
 
 .tile {
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
   padding: 13px 14px;
   border: 0.5px solid var(--edge);
   border-radius: 18px;
@@ -760,7 +713,6 @@ label.row:focus-within {
 
 .tile-value {
   margin-top: 2px;
-  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-size: 22px;
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -856,7 +808,7 @@ label.row:focus-within {
   background: var(--fill-strong);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(30, 15, 80, 0.16);
+  box-shadow: 0 2px 8px rgba(10, 30, 15, 0.16);
 }
 
 .pill-select {
@@ -964,9 +916,8 @@ label.row:focus-within {
   padding: 12px 24px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(100deg, #6a45f5, #b5349f);
-  box-shadow: 0 8px 24px rgba(122, 84, 255, 0.35);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
   transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1), opacity 0.2s;
 }
@@ -1051,7 +1002,7 @@ label.row:focus-within {
   border: 0.5px solid var(--edge);
   border-radius: 30px;
   background: var(--bar);
-  box-shadow: 0 12px 34px rgba(20, 8, 60, 0.28);
+  box-shadow: 0 12px 34px rgba(10, 30, 15, 0.22);
   -webkit-backdrop-filter: blur(28px) saturate(1.7);
   backdrop-filter: blur(28px) saturate(1.7);
 }
@@ -1077,8 +1028,8 @@ label.row:focus-within {
 }
 
 .tab[aria-current="page"] {
-  background: var(--fill);
-  color: var(--tint);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* Messages */
@@ -1096,7 +1047,7 @@ label.row:focus-within {
   border: 0.5px solid var(--edge);
   border-radius: 22px;
   background: var(--card);
-  box-shadow: 0 10px 30px rgba(20, 8, 60, 0.3);
+  box-shadow: 0 10px 30px rgba(10, 30, 15, 0.26);
   font-size: 15px;
   font-weight: 500;
   transform: translateX(-50%);
@@ -1142,10 +1093,8 @@ label.row:focus-within {
   width: 92px;
   height: 92px;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 28%, #fff 0, rgba(255, 255, 255, 0) 34%),
-    linear-gradient(135deg, #6ad7ff, #6a45f5 48%, #ff5fa8);
-  box-shadow: 0 0 44px rgba(138, 101, 255, 0.7), 0 0 110px rgba(255, 95, 168, 0.35);
+  background: var(--accent);
+  box-shadow: 0 0 0 10px rgba(255, 208, 46, 0.25);
   animation: float 6s ease-in-out infinite alternate;
 }
 
@@ -1281,30 +1230,22 @@ label.row:focus-within {
 
 @media (prefers-reduced-transparency: reduce) {
   :root {
-    --card: #ffffff;
     --bar: #ffffff;
   }
 
   :root[data-theme="dark"] {
-    --card: #1d1740;
-    --bar: #1d1740;
+    --bar: #162e1e;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --card: #1d1740;
-    --bar: #1d1740;
+    --bar: #162e1e;
   }
 }
 
 @media (forced-colors: active) {
   .sky {
-    display: none;
-  }
-
-  .hero::before,
-  .hero::after {
     display: none;
   }
 
@@ -1668,9 +1609,9 @@ label.row:focus-within {
   height: 54px;
   border: 0;
   border-radius: 50%;
-  background: linear-gradient(135deg, #6a45f5, #b5349f);
-  box-shadow: 0 10px 28px rgba(122, 84, 255, 0.45);
-  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 6px 16px rgba(10, 30, 15, 0.3);
+  color: var(--on-accent);
   transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
@@ -1985,8 +1926,8 @@ label.row:focus-within {
 
 .average.ma50,
 .swatch.ma50 {
-  stroke: var(--gain-bar);
-  background: var(--gain-bar);
+  stroke: var(--line-blue);
+  background: var(--line-blue);
 }
 
 .average.ma150,
@@ -2063,10 +2004,10 @@ label.row:focus-within {
 
 .vcp-box,
 .swatch.vcp {
-  fill: rgba(106, 69, 245, 0.12);
+  fill: rgba(255, 208, 46, 0.16);
   stroke: var(--tint);
   stroke-dasharray: 3 2;
-  background: rgba(106, 69, 245, 0.25);
+  background: rgba(255, 208, 46, 0.35);
 }
 
 .candle-chart .vcp-label {
@@ -2209,7 +2150,7 @@ label.row:focus-within {
 }
 
 .assets-value {
-  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  color: var(--accent);
   font-size: clamp(32px, 10vw, 42px);
   font-weight: 700;
   line-height: 1.15;
