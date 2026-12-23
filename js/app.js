@@ -1386,13 +1386,15 @@ const rowNeedsShares = (row) => {
   );
 };
 
-const missingShares = (list) => [...list.children]
-  .filter((row) => rowNeedsShares(row) && !fieldOf(row, 'shares').value.trim());
+// Saving goes ahead without these counts, because typing the stock's figures again on
+// the Holdings page covers the trade too. Until then its figures are out of date.
+const withoutShares = (list) => [...new Set([...list.children]
+  .filter((row) => rowNeedsShares(row) && !fieldOf(row, 'shares').value.trim())
+  .map(tickerOf))].sort().join(', ');
 
 function showSharesNeed(row) {
   const shares = fieldOf(row, 'shares');
   const needed = rowNeedsShares(row);
-  shares.placeholder = t(needed ? 'form.required' : 'form.optional');
   row.querySelector('.sell-all-slot').replaceChildren(...[
     needed && fieldOf(row, 'type').value === 'sell' && sellAllButton(tickerOf(row), shares),
   ].filter(Boolean));
@@ -1520,10 +1522,10 @@ function tradeReview() {
 
     const count = (wanted) => found.filter((match) => match?.kind === wanted).length;
     const waiting = waitingRows(list).length;
-    const missing = missingShares(list).length;
+    const uncounted = withoutShares(list);
     matches.textContent = [
       waiting > 0 && t('tradeImage.doubtful', { count: waiting }),
-      missing > 0 && t('tradeImage.missingShares', { count: missing }),
+      uncounted && t('tradeImage.updateHoldings', { tickers: uncounted }),
       count('same') > 0 && t('tradeImage.sameCount', { count: count('same') }),
       count('similar') > 0 && t('tradeImage.similarCount', { count: count('similar') }),
     ].filter(Boolean).join(' ');
@@ -1572,11 +1574,6 @@ function tradeReview() {
   const showProgress = () => {
     showMatches();
     showWaiting(list, save, t('tradeImage.save'));
-    const missing = missingShares(list).length;
-    if (missing > 0 && waitingRows(list).length === 0) {
-      save.textContent = plural('tradeImage.addShares', missing);
-      save.classList.add('waiting');
-    }
   };
 
   const cancel = () => {
@@ -1594,11 +1591,10 @@ function tradeReview() {
     const results = items.map(reviewEntry).map(reviewedRow);
 
     const problems = results
-      .map(({ row, error }, index) => ({
+      .map(({ error }, index) => ({
         // An amount with too many decimals would otherwise be rounded unseen.
         error: items[index].querySelector('input:invalid')?.validationMessage
-          || error
-          || (!row.shares && rowNeedsShares(items[index]) ? t('trade.needsShares') : null),
+          || error,
         index,
       }))
       .filter(({ error }) => error);
@@ -1609,6 +1605,7 @@ function tradeReview() {
     }
 
     const rows = results.map(({ row }) => row);
+    const uncounted = withoutShares(list);
     const lines = await whileChecking(save, () => lookUpNewTickers(rows));
     showProgress();
     if (!confirmTickers(lines)) {
@@ -1619,7 +1616,10 @@ function tradeReview() {
 
     run(() => state.store.importRows(rows), (saved) => {
       finish();
-      return importedText(saved, rows.length);
+      return [
+        importedText(saved, rows.length),
+        uncounted && t('tradeImage.updateHoldings', { tickers: uncounted }),
+      ].filter(Boolean).join(' ');
     });
   };
 
