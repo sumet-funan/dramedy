@@ -11,6 +11,8 @@ const TYPES = {
   '.html': 'text/html',
   '.svg': 'image/svg+xml',
   '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.wasm': 'application/wasm',
 };
 
 createServer(async (request, response) => {

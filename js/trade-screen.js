@@ -17,16 +17,15 @@ const BUDDHIST_YEARS = 543;
 const STRAY_LETTERS = /^[\dOBDGU]{1,3}$/;
 const LONE_TICKER = /[A-Z][A-Z0-9.-]{0,9}/;
 const FEE_TITLE = /ค่า|ธรรม|เนียม/;
-export const TRADE_TITLE = /^[ซขบ]/;
+const TRADE_TITLE = /^[ซขบ]/;
 const CASH_TITLE = /ป.{0,2}นผล|ภาษี|ถอน|คืน|แลก|โอน|ฝาก/;
 
 const AMOUNT_LINE = /([-+])?\s?([\d,]+\.\d{2})\s*USD/;
 const DAY = /^\D*(\d{1,2})\s/;
 const WORDED_DAY = /^\D*?(\d{1,2})(?=\s|[ก-๙])/;
-export const TIME = /(?:^|\D)(\d{2}:\d{2}:\d{2})(?!\d)/;
+const TIME = /(?:^|\D)(\d{2}:\d{2}:\d{2})(?!\d)/;
 const YEAR = /(\d{2})\s*-?\s*\d{2}:/;
 
-export const MONTH_LETTERS = [...new Set(MONTHS.join('').replaceAll('.', ''))].join('');
 
 // A line such as "AAAA -12.34 USD", or null if it isn't a row. The Thai word in
 // front of a ticker reads as stray letters, as in "O0AAAA", so a ticker already
@@ -220,9 +219,9 @@ export function readTradeRows(images, knownTickers) {
         ticker: hasTicker ? line.label : '',
         amount: line.amount,
         date: dates[index].date ?? '',
-        checkAmount: line.checkAmount || typeIsGuess(line.thai, line.label),
-        checkDate: dates[index].doubtful,
-        checkTicker: hasTicker && !line.knownLabel,
+        checkAmount: line.checkAmount || typeIsGuess(line.thai, line.label) || Boolean(line.doubtAmount),
+        checkDate: dates[index].doubtful || Boolean(line.doubtDate),
+        checkTicker: hasTicker && (!line.knownLabel || Boolean(line.doubtTicker)),
       };
     });
   });
@@ -231,4 +230,77 @@ export function readTradeRows(images, knownTickers) {
     [row.type, row.ticker, row.amount, row.date || index].join('|'),
     row,
   ])).values()];
+}
+
+// The reader's own confidence in a piece of text, from 0 to 1. Below this the field
+// is marked for checking even when it parses.
+export const SURE_SCORE = 0.85;
+// A ticker the reader is this sure of passes as read twice. Below it, a ticker not
+// already owned is marked for checking.
+export const SURE_TICKER_SCORE = 0.95;
+
+const READ_AMOUNT = /([-+]?\s?[\d,]+\.\d{2})\s*(U\S{0,2}D?)\s*$/;
+const MONTH_WORD = /[ก-๙]\.\s?[ก-๙]\./;
+const LATIN_WORD = /[A-Z][A-Z0-9.-]*/g;
+
+function boxOf({ poly, text, score }) {
+  const xs = poly.map((point) => point[0]);
+  const ys = poly.map((point) => point[1]);
+  return {
+    text: text.trim(),
+    score: score ?? 0,
+    x0: Math.min(...xs),
+    x1: Math.max(...xs),
+    y0: Math.min(...ys),
+    y1: Math.max(...ys),
+  };
+}
+
+const isDate = (text) => TIME.test(text) || MONTH_WORD.test(text) || /\d{1,2}:\d{2}/.test(text);
+
+// Groups the text boxes the reader found into the broker's rows. Each row hangs off
+// its amount, on the right: the title is to its left, starting on the same line and
+// sometimes wrapping to a second, and the date is under it. A row cut off at the
+// bottom keeps what was read, so its missing date is marked for checking.
+export function linesFromItems(items) {
+  const boxes = items.map(boxOf).filter((box) => box.text);
+  const amounts = boxes
+    .filter((box) => READ_AMOUNT.test(box.text))
+    .sort((a, b) => a.y0 - b.y0);
+  const rest = boxes.filter((box) => !amounts.includes(box));
+
+  return amounts.map((amount, index) => {
+    const height = amount.y1 - amount.y0;
+    const next = amounts[index + 1]?.y0 ?? Infinity;
+    const [whole, figure, unit] = amount.text.match(READ_AMOUNT);
+    // A title read in the same box as its amount sits in front of it.
+    const before = amount.text.slice(0, amount.text.length - whole.length).trim();
+
+    const titles = rest
+      .filter((box) => box.x1 <= amount.x0 + height && !isDate(box.text)
+        && box.y0 >= amount.y0 - height * 0.8 && box.y0 < next - height * 0.5)
+      .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+    const date = rest
+      .filter((box) => box.x1 >= amount.x0 && isDate(box.text)
+        && box.y0 >= amount.y1 - height * 0.3 && box.y0 < next - height * 0.3)
+      .sort((a, b) => a.y0 - b.y0)[0];
+
+    const title = [before, ...titles.map((box) => box.text)].filter(Boolean).join(' ');
+    const titleScore = Math.min(before ? amount.score : 1, ...titles.map((box) => box.score));
+    const ticker = title.match(LATIN_WORD)?.at(-1) ?? '';
+    const amountText = `${figure.replace(/\s/g, '')} USD`;
+    const dateText = date?.text ?? '';
+
+    return {
+      line: `${ticker} ${amountText}`.trim(),
+      again: amountText,
+      ticker: titleScore >= SURE_TICKER_SCORE ? ticker : '',
+      digits: dateText,
+      month: dateText,
+      thai: title.replace(/\s/g, ''),
+      doubtAmount: amount.score < SURE_SCORE || unit !== 'USD',
+      doubtDate: Boolean(date) && date.score < SURE_SCORE,
+      doubtTicker: Boolean(ticker) && titleScore < SURE_SCORE,
+    };
+  });
 }

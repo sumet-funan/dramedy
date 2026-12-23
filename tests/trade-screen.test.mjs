@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  readAmountLine, readDateLine, readMonth, readTradeRows, readType, settleAmount, settleDates,
+  linesFromItems, readAmountLine, readDateLine, readMonth, readTradeRows, readType, settleAmount,
+  settleDates,
 } from '../js/trade-screen.js';
 
 test('reads an amount line', () => {
@@ -310,4 +311,91 @@ test('rows with unread dates are all kept', () => {
 test('an unknown ticker is marked for checking', () => {
   const [row1] = readTradeRows([[line('NEWW +10.00 USD', '5 0 69 - 10:00:00', 'มิ.ย.')]], []);
   assert.equal(row1.checkTicker, true);
+});
+
+// A text box as PaddleOCR gives it: four corners, the text and how sure it is.
+const box = (text, x0, y0, x1, y1, score = 0.99) => ({
+  text, score, poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+});
+
+test('groups text boxes into rows by where they sit', () => {
+  const lines = linesFromItems([
+    box('ประวัติรายการ', 400, 40, 760, 90),
+    box('ซื้อ AAAA', 180, 200, 420, 240),
+    box('-1,234.56 USD', 780, 200, 1130, 240),
+    box('18 ธ.ค. 69 - 21:35:12 น.', 760, 255, 1130, 285),
+    box('ค่าธรรมเนียม SEC', 180, 380, 560, 420),
+    box('-0.03 USD', 900, 380, 1130, 420),
+    box('18 ธ.ค. 69 - 21:35:12 น.', 760, 435, 1130, 465),
+  ]);
+  assert.equal(lines.length, 2);
+  assert.deepEqual(lines[0], {
+    line: 'AAAA -1,234.56 USD',
+    again: '-1,234.56 USD',
+    ticker: 'AAAA',
+    digits: '18 ธ.ค. 69 - 21:35:12 น.',
+    month: '18 ธ.ค. 69 - 21:35:12 น.',
+    thai: 'ซื้อAAAA',
+    doubtAmount: false,
+    doubtDate: false,
+    doubtTicker: false,
+  });
+  assert.equal(lines[1].thai, 'ค่าธรรมเนียมSEC');
+
+  const rows = readTradeRows([lines], []);
+  assert.deepEqual(rows.map((row) => [row.type, row.ticker, row.amount, row.date]), [
+    ['buy', 'AAAA', 1234.56, '2026-12-18T21:35:12'],
+    ['fee_sec', '', 0.03, '2026-12-18T21:35:12'],
+  ]);
+  assert.equal(rows.some((row) => row.checkAmount || row.checkDate || row.checkTicker), false);
+});
+
+test('joins a title that wraps and finds the date pushed down by it', () => {
+  const [line] = linesFromItems([
+    box('ภาษีหัก ณ ที่จ่าย', 180, 200, 560, 240),
+    box('AAAA', 180, 250, 300, 290),
+    box('-0.55 USD', 900, 200, 1130, 240),
+    box('12 ธ.ค. 69 - 08:00:00 น.', 760, 300, 1130, 330),
+  ]);
+  assert.equal(line.thai, 'ภาษีหักณที่จ่ายAAAA');
+  assert.equal(line.digits, '12 ธ.ค. 69 - 08:00:00 น.');
+});
+
+test('takes a title read in the same box as its amount', () => {
+  const [line] = linesFromItems([box('ขาย AAAA +12.34 USD', 180, 200, 1130, 240)]);
+  assert.equal(line.thai, 'ขายAAAA');
+  assert.equal(line.line, 'AAAA +12.34 USD');
+});
+
+test('marks what the reader was unsure of', () => {
+  const [line] = linesFromItems([
+    box('ซื้อ AAAA', 180, 200, 420, 240, 0.9),
+    box('-96.71 UรD', 900, 200, 1130, 240),
+    box('7 พ.ย. 69 - 22:18:30 น.', 760, 255, 1130, 285, 0.6),
+  ]);
+  assert.equal(line.again, '-96.71 USD');
+  assert.equal(line.doubtAmount, true);
+  assert.equal(line.doubtDate, true);
+  // Sure enough to keep, not sure enough to pass a ticker not already owned.
+  assert.equal(line.ticker, '');
+  assert.equal(line.doubtTicker, false);
+
+  const [row] = readTradeRows([[line]], []);
+  assert.equal(row.checkAmount, true);
+  assert.equal(row.checkDate, true);
+  assert.equal(row.checkTicker, true);
+  assert.equal(readTradeRows([[line]], ['AAAA'])[0].checkTicker, false);
+});
+
+test('keeps a row cut off at the bottom, with its date to check', () => {
+  const rows = readTradeRows([linesFromItems([
+    box('ซื้อ AAAA', 180, 200, 420, 240),
+    box('-1.00 USD', 900, 200, 1130, 240),
+    box('9 ธ.ค. 69 - 23:12:05 น.', 760, 255, 1130, 285),
+    box('ซื้อ BBBB', 180, 2480, 420, 2520),
+    box('-2.00 USD', 900, 2480, 1130, 2520),
+  ])], ['AAAA', 'BBBB']);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].ticker, 'BBBB');
+  assert.equal(rows[1].checkDate, true);
 });

@@ -44,8 +44,11 @@ npm test
 ## Reading screenshots
 
 Trades can be filled in from screenshots of the broker's history screen. The text
-is read in the browser by Tesseract in `vendor/tesseract`, so images are never
-uploaded, and nothing is saved until the rows are checked and submitted. A row the
+is read in the browser by PaddleOCR in `vendor/paddleocr`, with its Thai and English
+model, inside a worker (`js/ocr-worker.js`), so images are never uploaded, and
+nothing is saved until the rows are checked and submitted. The engine and models
+come to about 38 MB and only load when an image is picked. A field the reader is
+less sure of is marked for checking even when it parses. A row the
 reader doubts blocks saving until the doubtful field is changed or the row is marked
 as checked.
 
