@@ -84,14 +84,17 @@ function readStock(result, boxes, end) {
 }
 
 export function holdingsFromItems(items) {
-  const boxes = items.map(boxOf)
+  const all = items.map(boxOf)
     .map((box) => ({ ...box, text: box.text.replace(/[−–—]/g, '-') }))
     .filter((box) => box.text);
+  // The heading over the list counts its stocks. The summary above it has a gain or
+  // loss in brackets too, but for everything at once.
+  const heading = all.find((box) => LISTED.test(box.text));
+  const boxes = heading ? all.filter((box) => box.y0 > heading.y0) : all;
   const results = boxes.filter((box) => RESULT.test(box.text)).sort((a, b) => a.y0 - b.y0);
-  const listed = boxes.map((box) => box.text.match(LISTED)?.[1]).find(Boolean);
 
   return {
-    listed: listed ? Number(listed) : 0,
+    listed: heading ? Number(heading.text.match(LISTED)[1]) : 0,
     stocks: results.map((result, index) => {
       const next = results[index + 1];
       const end = next ? middle(next) - (next.y1 - next.y0) * 2.5 : Infinity;

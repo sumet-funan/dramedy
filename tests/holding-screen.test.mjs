@@ -113,3 +113,17 @@ test('a row scrolled halfway off the top does not take its name from the heading
   ]);
   assert.deepEqual(image.stocks.map(({ ticker }) => ticker), ['BBBB']);
 });
+
+test('the summary above the list is not taken for a stock', () => {
+  const image = holdingsFromItems([
+    box('1-Day Change', 118, 890, 370, 44),
+    box('-1.50%', 905, 890, 1052, 44),
+    box('Unrealized P/L', 118, 957, 366, 44),
+    box('4.00% (-50.00 USD)', 600, 955, 1060, 48),
+    box('2 assets', 70, 1230, 195, 38),
+    box('Holding Value (USD)', 488, 1230, 775, 38),
+    ...stock(1330, 'BBBB', '1,150.00', '-8.00%', '(-100.00 USD)'),
+  ]);
+  assert.equal(image.listed, 2);
+  assert.deepEqual(image.stocks.map(({ ticker }) => ticker), ['BBBB']);
+});
