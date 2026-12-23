@@ -164,7 +164,8 @@ const state = {
   tradeDraft: [],
   tradeNote: '',
   manualTrade: null,
-  readingImages: false,
+  // How far reading the picked images has come, while it's going on.
+  reading: null,
   tradeSearch: '',
   tradeType: '',
   tradeYear: '',
@@ -454,12 +455,18 @@ async function refresh() {
 }
 
 async function run(action, success) {
+  // Held still with a moving line on top, so nothing is sent twice while it saves.
+  document.body.classList.add('busy');
+  root.inert = true;
   try {
     const result = await action();
     await refresh();
     setNotice('good', typeof success === 'function' ? success(result) : success);
   } catch (error) {
     setNotice('bad', describeError(error));
+  } finally {
+    document.body.classList.remove('busy');
+    root.inert = false;
   }
   render();
 }
@@ -1305,6 +1312,106 @@ function renderAdd() {
     state.addMode === 'trade' && state.tradeDraft.length === 0 && tradeForm());
 }
 
+// Used until one image has been read and its time is known.
+const FIRST_IMAGE_MS = 8000;
+// The reader can't say how far it is within an image, so the bar creeps towards the
+// end of it at the usual pace and waits just short.
+const IMAGE_CREEP = 0.9;
+
+const imageTime = ({ done, startedAt, imageAt }) => (
+  done > 0 ? (imageAt - startedAt) / done : FIRST_IMAGE_MS);
+
+function timeLeftText(reading) {
+  if (reading.done === 0) return '';
+  const seconds = (imageTime(reading) * (reading.total - reading.done)) / 1000;
+  return seconds <= 55
+    ? t('image.secondsLeft', { seconds: Math.max(5, Math.ceil(seconds / 5) * 5) })
+    : t('image.minutesLeft', { minutes: Math.ceil(seconds / 60) });
+}
+
+function readingText(reading) {
+  const { stage, loaded, done, total } = reading;
+  if (stage === 'loading') return t('image.loading', { percent: loaded });
+  if (stage === 'sorting') return t('image.sorting');
+  return [t('image.reading', { current: done + 1, total }), timeLeftText(reading)]
+    .filter(Boolean).join(' · ');
+}
+
+function drawReading(element) {
+  const { reading } = state;
+  const text = element.querySelector('.reading-text');
+  const track = element.querySelector('.reading-track');
+  const fill = track.firstElementChild;
+  const fillTo = (part) => {
+    fill.style.transform = `scaleX(${part})`;
+  };
+  text.textContent = readingText(reading);
+
+  if (reading.stage !== 'reading') {
+    const percent = reading.stage === 'loading' ? reading.loaded : 100;
+    track.setAttribute('aria-valuenow', percent);
+    fill.style.transitionDuration = '';
+    fillTo(percent / 100);
+    return;
+  }
+
+  // Worked out from the clock, so it carries on after the page is drawn again.
+  const { done, total, imageAt } = reading;
+  const pace = imageTime(reading);
+  const spent = Math.min(1, (Date.now() - imageAt) / pace);
+  track.setAttribute('aria-valuenow', Math.round((done / total) * 100));
+  fill.style.transitionDuration = '0s';
+  fillTo((done + spent * IMAGE_CREEP) / total);
+  fill.getBoundingClientRect();
+  fill.style.transitionDuration = `${pace * (1 - spent)}ms`;
+  fillTo((done + IMAGE_CREEP) / total);
+}
+
+function readingProgress() {
+  const element = h('div', { class: 'reading' },
+    h('span', { class: 'spinner', 'aria-hidden': 'true' }),
+    h('span', { class: 'reading-text', role: 'status' }),
+    h('span', {
+      class: 'reading-track',
+      role: 'progressbar',
+      'aria-label': t('image.progress'),
+      'aria-valuemin': '0',
+      'aria-valuemax': '100',
+    }, h('span', {})));
+  // The bar can only move once it's on the page.
+  requestAnimationFrame(() => {
+    if (state.reading && element.isConnected) drawReading(element);
+  });
+  element.querySelector('.reading-text').textContent = readingText(state.reading);
+  return element;
+}
+
+// Looked up each time, because the page may have been drawn again since.
+function updateReading(change) {
+  Object.assign(state.reading, change);
+  const element = document.querySelector('.reading');
+  if (element) drawReading(element);
+}
+
+function followReading(news) {
+  if (news.loaded !== undefined) {
+    updateReading({ loaded: news.loaded });
+    return;
+  }
+  const now = Date.now();
+  updateReading({
+    stage: 'reading',
+    done: news.reading,
+    imageAt: now,
+    startedAt: state.reading.startedAt ?? now,
+  });
+}
+
+// Lets the page show its last change before work that holds it up.
+const nextPaint = () => new Promise((resolve) => {
+  setTimeout(resolve, 50);
+});
+
 // Reads the picked images, then hands their text to `use`, which returns what to say.
 function imagePicker(show, use) {
   const read = async (event) => {
@@ -1312,29 +1419,29 @@ function imagePicker(show, use) {
     event.target.value = '';
     if (files.length === 0) return;
 
-    state.readingImages = true;
-    event.target.disabled = true;
-    show(t('image.loading'));
+    show('');
+    state.reading = { stage: 'loading', loaded: 0, done: 0, total: files.length };
+    render();
     try {
-      const images = await readImages(files, (current) => {
-        show(t('image.reading', { current, total: files.length }));
-      });
+      const images = await readImages(files, followReading);
+      updateReading({ stage: 'sorting' });
+      await nextPaint();
       show(use(images));
     } catch (error) {
       show(`${t('image.failed')} ${describeError(error)}`);
     } finally {
-      state.readingImages = false;
+      state.reading = null;
       render();
     }
   };
 
+  if (state.reading) return readingProgress();
   return h('label', { class: 'row row-button action' }, t('image.import'), h('input', {
     class: 'file-input',
     type: 'file',
     accept: 'image/*',
     multiple: true,
     'aria-label': t('image.import'),
-    disabled: state.readingImages,
     onChange: read,
   }));
 }

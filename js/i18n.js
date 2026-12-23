@@ -552,8 +552,12 @@ export const messages = {
     'holdings.futureAsOf': 'The figures can’t be from the future',
 
     'image.import': 'Import from Images',
-    'image.loading': 'Getting ready to read…',
-    'image.reading': 'Reading image {current} of {total}…',
+    'image.progress': 'Reading images',
+    'image.loading': 'Loading the image reader… {percent}%',
+    'image.sorting': 'Putting the rows together…',
+    'image.secondsLeft': 'about {seconds} seconds left',
+    'image.minutesLeft': 'about {minutes} min left',
+    'image.reading': 'Reading image {current} of {total}',
     'image.failed': 'Couldn’t read the image.',
 
     'tradeImage.none': 'No trades found. Use a screenshot of the Activity (รายการ) screen in Dime.',
@@ -1156,8 +1160,12 @@ export const messages = {
     'holdings.futureAsOf': 'เวลาของข้อมูลต้องไม่อยู่ในอนาคต',
 
     'image.import': 'นำเข้าจากภาพ',
-    'image.loading': 'กำลังเตรียมอ่านภาพ…',
-    'image.reading': 'กำลังอ่านภาพ {current} จาก {total}…',
+    'image.progress': 'กำลังอ่านภาพ',
+    'image.loading': 'กำลังโหลดตัวอ่านภาพ… {percent}%',
+    'image.sorting': 'กำลังจัดรายการ…',
+    'image.secondsLeft': 'เหลือประมาณ {seconds} วินาที',
+    'image.minutesLeft': 'เหลือประมาณ {minutes} นาที',
+    'image.reading': 'กำลังอ่านภาพ {current} จาก {total}',
     'image.failed': 'อ่านภาพไม่สำเร็จ',
 
     'tradeImage.none': 'ไม่พบรายการในภาพ โปรดใช้ภาพหน้า รายการ ใน Dime',
