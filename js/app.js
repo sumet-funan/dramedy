@@ -8,7 +8,7 @@ import {
   usdText,
 } from './currency.js';
 import {
-  costsAgree, isPositiveType, needsTicker, normalizeRow, parseBackup, parseCsv, readHoldings,
+  costsAgree, isPositiveType, needsTicker, normalizeRow, parseBackup, readHoldings,
   toBackup, toCsv, usesShares,
 } from './csv.js';
 import { demoData } from './demo.js';
@@ -1755,43 +1755,10 @@ function restoreFile(text) {
   );
 }
 
-async function importFile(event) {
+async function pickBackup(event) {
   const [file] = event.target.files;
-  if (!file) return;
   event.target.value = '';
-
-  const text = await file.text();
-  if (file.name.toLowerCase().endsWith('.json')) {
-    await restoreFile(text);
-    return;
-  }
-
-  const { rows, errors } = parseCsv(text);
-  if (errors.length > 0) {
-    const more = errors.length > 3 ? t('error.more', { count: errors.length - 3 }) : '';
-    setNotice('bad', t('data.importFailed', { errors: listErrors(errors), more }));
-    render();
-    return;
-  }
-
-  // Rows already saved are skipped anyway, so only new ones need a count.
-  const found = findDuplicates(rows, state.transactions);
-  const uncounted = rows.filter((row, index) => found[index]?.kind !== 'same'
-    && !row.shares && needsShareCount(row, state.holdings[row.ticker]));
-  if (uncounted.length > 0) {
-    const tickers = [...new Set(uncounted.map((row) => row.ticker))].join(', ');
-    setNotice('bad', t('data.needsShares', { tickers }));
-    render();
-    return;
-  }
-
-  if (!confirmTickers(await lookUpNewTickers(rows))) return;
-  if (!confirmSimilar(rows)) return;
-
-  await run(
-    () => state.store.importRows(rows),
-    (saved) => importedText(saved, rows.length),
-  );
+  if (file) await restoreFile(await file.text());
 }
 
 // A dropped minus sign still saves, so the total goes in front of the viewer to
@@ -2979,9 +2946,9 @@ function renderMore() {
         h('input', {
           class: 'file-input',
           type: 'file',
-          accept: '.csv,text/csv,.json,application/json',
+          accept: '.json,application/json',
           'aria-label': t('data.import'),
-          onChange: importFile,
+          onChange: pickBackup,
         })),
       h('button', { class: 'row row-button', type: 'button', onClick: downloadBackup },
         h('span', { class: 'row-icon' }, icon('export')),

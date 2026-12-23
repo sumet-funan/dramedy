@@ -1,23 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  costsAgree, normalizeRow, parseBackup, parseCsv, readHoldings, toBackup, toCsv,
+  costsAgree, normalizeRow, parseBackup, readHoldings, toBackup, toCsv,
 } from '../js/csv.js';
 import { setLanguage } from '../js/i18n.js';
 
 setLanguage('en');
 
-const HEADER = 'occurred_at,type,ticker,amount_usd,shares,note';
-
-test('parses a valid file and converts times to UTC', () => {
-  const { rows, errors } = parseCsv(
-    `${HEADER}\n2026-01-01T07:00:00+07:00,deposit,,100.00,,\n2026-01-02T21:00:00+07:00,buy,aaa,-100.00,2.5,first`,
-  );
-  assert.deepEqual(errors, []);
-  assert.equal(rows.length, 2);
-  assert.equal(rows[0].occurred_at, '2026-01-01T00:00:00.000Z');
-  assert.equal(rows[0].ticker, '');
-  assert.deepEqual(rows[1], {
+test('converts times to UTC and tidies the ticker', () => {
+  const { row } = normalizeRow({
+    occurred_at: '2026-01-02T21:00:00+07:00', type: 'buy', ticker: 'aaa', amount_usd: '-100.00', shares: '2.5', note: 'first',
+  });
+  assert.deepEqual(row, {
     occurred_at: '2026-01-02T14:00:00.000Z',
     type: 'buy',
     ticker: 'AAA',
@@ -27,21 +21,9 @@ test('parses a valid file and converts times to UTC', () => {
   });
 });
 
-test('reports bad rows by line and keeps the good ones', () => {
-  const { rows, errors } = parseCsv(
-    `${HEADER}\n2026-01-01T07:00:00+07:00,deposit,,1,,\nnot-a-date,deposit,,1,,\n2026-02-01T00:00:00Z,mystery,,1,,`,
-  );
-  assert.equal(rows.length, 1);
-  assert.deepEqual(errors, ['Line 3: Invalid date "not-a-date"', 'Line 4: Unknown type "mystery"']);
-});
-
-test('rejects a file without the required columns', () => {
-  const { errors } = parseCsv('date,amount\n2026-01-01,1');
-  assert.deepEqual(errors, ['Missing column: occurred_at, type, amount_usd']);
-});
-
-test('rejects an empty file, wrong signs and missing tickers', () => {
-  assert.deepEqual(parseCsv('').errors, ['The file is empty']);
+test('rejects bad dates, unknown types, wrong signs and missing tickers', () => {
+  assert.match(normalizeRow({ occurred_at: 'not-a-date', type: 'deposit', amount_usd: 1 }).error, /Invalid date/);
+  assert.match(normalizeRow({ occurred_at: '2026-01-01', type: 'mystery', amount_usd: 1 }).error, /Unknown type/);
   assert.match(
     normalizeRow({ occurred_at: '2026-01-01', type: 'buy', ticker: 'AAA', amount_usd: 10 }).error,
     /wrong sign/,
@@ -50,12 +32,6 @@ test('rejects an empty file, wrong signs and missing tickers', () => {
     normalizeRow({ occurred_at: '2026-01-01', type: 'sell', ticker: '', amount_usd: 10 }).error,
     /valid ticker/,
   );
-});
-
-test('strips a byte order mark and handles Windows line endings', () => {
-  const { rows, errors } = parseCsv(`﻿${HEADER}\r\n2026-01-01T00:00:00Z,deposit,,5,,\r\n`);
-  assert.deepEqual(errors, []);
-  assert.equal(rows.length, 1);
 });
 
 const entry = (ticker, shares, total, unrealized = '', perShare = '') => ({
@@ -207,38 +183,12 @@ test('a rounded cost per share adds up on a large holding', () => {
   assert.equal(costsAgree({ shares: 50000, perShare: 1.2346, total: 61728 }), true);
 });
 
-test('an export can be imported again without changes', () => {
-  const original = [{
-    occurred_at: '2026-01-02T14:00:00.000Z',
-    type: 'buy',
-    ticker: 'AAA',
-    amount_usd: -10.5,
-    shares: 1.25,
-    note: 'said "hi", twice',
-  }];
-  const { rows, errors } = parseCsv(toCsv(original));
-  assert.deepEqual(errors, []);
-  assert.deepEqual(rows, original);
-});
-
-test('a note with a line break survives an export and import', () => {
-  const row = {
-    occurred_at: '2026-01-02T14:00:00.000Z',
-    type: 'buy',
-    ticker: 'AAA',
-    amount_usd: -10,
-    shares: null,
-    note: 'first line\nsecond, "quoted" line',
-  };
-  const { rows, errors } = parseCsv(toCsv([row]));
-  assert.deepEqual(errors, []);
-  assert.deepEqual(rows, [row]);
-});
-
-test('blank lines and Windows line endings are ignored', () => {
-  const { rows, errors } = parseCsv(`${HEADER}\r\n\r\n2026-01-01T07:00:00+07:00,deposit,,100.00,,\r\n\r\n`);
-  assert.deepEqual(errors, []);
-  assert.equal(rows.length, 1);
+test('an export quotes commas, quotes and line breaks', () => {
+  const csv = toCsv([{
+    occurred_at: '2026-01-02T14:00:00.000Z', type: 'buy', ticker: 'AAA', amount_usd: -10.5, shares: null, note: 'a, "b"\nc',
+  }]);
+  assert.equal(csv, 'occurred_at,type,ticker,amount_usd,shares,note\n'
+    + '2026-01-02T14:00:00.000Z,buy,AAA,-10.5,,"a, ""b""\nc"\n');
 });
 
 const account = {

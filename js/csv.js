@@ -1,4 +1,4 @@
-// CSV import and export, plus the validation shared with the add-trade form.
+// CSV export, backups, and the validation shared by every way of adding trades.
 
 import { t } from './i18n.js';
 
@@ -148,69 +148,6 @@ export function readHoldings(entries, saved = {}) {
 // three disagreeing. The cost per share is rounded, which adds up on a large holding.
 export function costsAgree({ shares, perShare, total }) {
   return Math.abs(shares * perShare - total) <= Math.max(0.05, shares * 0.0001);
-}
-
-// A quoted cell can hold line breaks, so records can't be split by line first.
-function parseRecords(text) {
-  const records = [];
-  let cells = [];
-  let cell = '';
-  let quoted = false;
-
-  const endCell = () => {
-    cells.push(cell);
-    cell = '';
-  };
-  const endRecord = () => {
-    endCell();
-    if (cells.some((value) => value.trim() !== '')) records.push(cells);
-    cells = [];
-  };
-
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (char === '"') {
-        quoted = false;
-      } else {
-        cell += char;
-      }
-    } else if (char === '"') {
-      quoted = true;
-    } else if (char === ',') {
-      endCell();
-    } else if (char === '\n') {
-      endRecord();
-    } else if (char !== '\r') {
-      cell += char;
-    }
-  }
-  endRecord();
-  return records;
-}
-
-export function parseCsv(text) {
-  const [headerCells, ...records] = parseRecords(text.replace(/^﻿/, ''));
-  if (!headerCells) return { rows: [], errors: [t('csv.empty')] };
-
-  const header = headerCells.map((name) => name.trim());
-  const missing = ['occurred_at', 'type', 'amount_usd'].filter((name) => !header.includes(name));
-  if (missing.length > 0) {
-    return { rows: [], errors: [t('csv.missingColumn', { columns: missing.join(', ') })] };
-  }
-
-  const rows = [];
-  const errors = [];
-  records.forEach((cells, index) => {
-    const input = Object.fromEntries(header.map((name, i) => [name, cells[i]]));
-    const { row, error } = normalizeRow(input);
-    if (error) errors.push(t('csv.line', { line: index + 2, error }));
-    else rows.push(row);
-  });
-  return { rows, errors };
 }
 
 const quoteCell = (value) => {

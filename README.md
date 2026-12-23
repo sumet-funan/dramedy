@@ -65,8 +65,8 @@ them. An amount on its own only changes the price.
 ## Backups
 
 More > Save Full Backup keeps trades, holdings and stock statuses in one JSON file, and
-importing that file brings them back. Export All Trades is a CSV of trades only. Backup
-files hold private data, so they must never be committed.
+Restore Backup brings them back from it. Export All Trades is a CSV of trades only,
+which can't be imported. Backup files hold private data, so they must never be committed.
 
 ## Duplicates
 
@@ -87,7 +87,7 @@ delayed, so they can differ a little from the broker's.
 
 A misread ticker can still be a real one, so any ticker new to the account is looked
 up through the same function before it's saved, whether it came from a screenshot,
-the trade form, the holdings form or a CSV. The viewer sees each company name, or
+the trade form or the holdings form. The viewer sees each company name, or
 that the US market doesn't know the ticker, and has to say yes. If the market can't
 be reached, saving still works and the ticker shows as not checked. Syncing prices
 checks held stocks again and warns on any the market doesn't know. Company names
