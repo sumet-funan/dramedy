@@ -23,12 +23,13 @@ import { analyzeLynch, LYNCH } from './lynch.js';
 import { analyzeMiller, MILLER } from './miller.js';
 import { analyzeMinervini } from './minervini.js';
 import { analyzeWeinstein } from './weinstein.js';
-import { readTradeImages } from './ocr.js';
+import { readHoldingRows, holdingsFromItems } from './holding-screen.js';
+import { readImages } from './ocr.js';
 import { rsLine, sma } from './indicators.js';
 import { createDemoAccount, createSupabaseAccount } from './store.js';
 import { newTickers, tickerLines } from './ticker-check.js';
 import { matchesPeriod, periodOptions, settlePeriod } from './trade-filter.js';
-import { readTradeRows } from './trade-screen.js';
+import { linesFromItems, readTradeRows } from './trade-screen.js';
 
 const TRADE_TYPES = [
   'buy', 'sell', 'dividend', 'withholding', 'fee_sec', 'fee_taf', 'fee_cat',
@@ -123,6 +124,13 @@ const FUNDAMENTALS_KEY = 'dramedy-analysis-5:';
 const SOURCES_SHOWN = 6;
 const CHART_YEARS = 10;
 
+// How the list of held stocks can be ordered. A stock with no price goes last.
+const HELD_SORTS = {
+  value: (a, b) => (b.marketValue ?? -Infinity) - (a.marketValue ?? -Infinity),
+  gain: (a, b) => (b.unrealized ?? -Infinity) - (a.unrealized ?? -Infinity),
+  percent: (a, b) => (gainPercent(b) ?? -Infinity) - (gainPercent(a) ?? -Infinity),
+  ticker: () => 0,
+};
 const STOCK_FILTERS = ['all', 'review', 'holding', 'sold'];
 const HELP_TERMS = [
   'perShare', 'total', 'price', 'value', 'trades', 'unrealized', 'realized', 'baht', 'status',
@@ -147,6 +155,8 @@ const state = {
   view: 'overview',
   stockFilter: 'all',
   stockHelpOpen: false,
+  heldSort: 'value',
+  openStocks: new Set(),
   addMode: 'trade',
   holdingDraft: [],
   holdingNote: '',
@@ -359,6 +369,7 @@ function usePortfolio(id) {
     portfolioId: id,
     store: state.account.storeFor(id),
     stockFilter: 'all',
+    openStocks: new Set(),
     tradeSearch: '',
     tradeType: '',
     tradeYear: '',
@@ -717,46 +728,114 @@ function statusPicker(stock) {
 const costPerShare = (stock) => stock.perShare
   ?? Number((stock.totalCost / stock.sharesHeld).toFixed(4));
 
-function heldFacts(stock) {
-  return t('stock.held', {
-    shares: shareText(stock.sharesHeld),
-    cost: exactMoney(costPerShare(stock)),
-    total: exactMoney(stock.totalCost),
-  });
+// How far the holding is above or below its cost, as Dime shows it.
+function gainPercent(stock) {
+  return stock.unrealizedUsd === null || !(stock.totalCost > 0)
+    ? null
+    : (stock.unrealizedUsd / stock.totalCost) * 100;
 }
 
-function priceFacts(stock) {
-  if (stock.price === null) return t('stock.noPrice');
-  const facts = { price: priceText(stock.price), value: exactMoney(stock.valueUsd) };
-  return stock.priceUpdatedAt
-    ? t('stock.priceOn', { ...facts, day: formats.day.format(new Date(stock.priceUpdatedAt)) })
-    : t('stock.price', facts);
+const gainText = (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
+
+// The currency not chosen, for the smaller line. Baht needs a rate to be known.
+function otherCurrency(cents) {
+  if (showingBaht()) return `≈ ${usdText(cents)}`;
+  return state.rate ? `≈ ${bahtText(cents, state.rate.rate)}` : null;
 }
 
-// The USD lines stay beside baht, exact, because they are what Dime lists.
-function bahtFacts(stock) {
-  const cost = shown(stock.costLeft);
-  return stock.marketValue === null
-    ? t('stock.bahtCost', { cost })
-    : t('stock.baht', { cost, value: shown(stock.marketValue) });
+const heldFigure = (label, value, ...notes) => h('div', {},
+  h('dt', {}, label),
+  h('dd', {}, value, notes.filter(Boolean).map((note) => h('span', { class: 'row-subtitle' }, note))));
+
+function heldSummary(stock, weight) {
+  const percent = gainPercent(stock);
+  const tone = toneOf(stock.unrealized);
+  const warned = stock.outdated || stock.oversold || state.unknownTickers.has(stock.ticker);
+  const other = stock.marketValue === null ? null : otherCurrency(stock.marketValue);
+
+  return h('summary', {}, h('div', { class: 'held-row' },
+    monogram(stock.ticker),
+    h('span', { class: 'held-name' },
+      h('span', { class: 'row-title' }, stock.ticker, warned && icon('alert')),
+      weight !== null && h('span', { class: 'row-subtitle' }, `${weight.toFixed(2)}%`)),
+    h('span', { class: 'held-figure' },
+      h('span', { class: 'row-amount' }, stock.marketValue === null ? '—' : shown(stock.marketValue)),
+      other && h('span', { class: 'row-subtitle' }, other)),
+    h('span', { class: `held-figure ${tone}` },
+      h('span', { class: 'row-amount' },
+        tone && icon(tone === 'gain' ? 'up' : 'down'),
+        percent === null ? '—' : gainText(percent)),
+      stock.unrealized !== null && h('span', { class: 'held-gain' }, `(${signedShown(stock.unrealized)})`))));
 }
+
+// The figures stay in USD, exact, because they are what Dime lists.
+function heldDetail(stock) {
+  const priced = stock.priceUpdatedAt
+    && t('held.priceOn', { day: formats.day.format(new Date(stock.priceUpdatedAt)) });
+
+  return h('div', { class: 'held-detail' },
+    h('dl', {},
+      heldFigure(t('held.shares'), shareText(stock.sharesHeld)),
+      heldFigure(t('held.price'), stock.price === null ? '—' : priceText(stock.price),
+        stock.price === null ? t('stock.noPrice') : priced),
+      heldFigure(t('held.perShare'), exactMoney(costPerShare(stock))),
+      heldFigure(t('held.total'), exactMoney(stock.totalCost),
+        showingBaht() && `≈ ${shown(stock.costLeft)}`),
+      stock.realized !== null && heldFigure(t('stock.realized'),
+        h('span', { class: toneOf(stock.realized) }, signedShown(stock.realized))),
+      h('div', { class: 'wide' },
+        h('dt', {}, t('held.trades')),
+        h('dd', {}, t('stock.trades', { bought: shown(stock.bought), sold: shown(stock.sold) })))),
+    stock.oversold && h('p', { class: 'row-warning' }, icon('alert'), t('stock.oversold')),
+    stock.outdated && h('p', { class: 'row-warning' }, icon('alert'), t('stock.outdated')),
+    stock.estimated && h('p', { class: 'row-subtitle' }, t('stock.estimated')),
+    state.unknownTickers.has(stock.ticker) && h('p', { class: 'row-warning' },
+      icon('alert'), t('stock.unknown')),
+    h('div', { class: 'held-actions' }, statusPicker(stock), analysisButton(stock)));
+}
+
+// Laid out as Dime lists what's held: value and result on the row, the rest inside.
+function heldList(stocks) {
+  const priced = stocks.every((stock) => stock.marketValue !== null);
+  const total = stocks.reduce((sum, stock) => sum + stock.marketValue, 0);
+  const byTicker = [...stocks].sort((a, b) => a.ticker.localeCompare(b.ticker));
+
+  return h('section', { class: 'section' },
+    h('select', {
+      class: 'pill-select held-sort',
+      'aria-label': t('held.sort'),
+      onChange: (event) => {
+        state.heldSort = event.target.value;
+        render();
+      },
+    }, Object.keys(HELD_SORTS).map((id) => h('option', {
+      value: id, selected: id === state.heldSort,
+    }, t('held.sortBy', { order: t(`held.sort.${id}`) })))),
+    h('div', { class: 'card' },
+      h('div', { class: 'held-row held-head' },
+        h('span', {}, plural('held.count', stocks.length)),
+        h('span', {}, t('held.value', { currency: state.currency })),
+        h('span', {}, t('held.gain'))),
+      byTicker.sort(HELD_SORTS[state.heldSort]).map((stock) => h('details', {
+        class: 'held',
+        open: state.openStocks.has(stock.ticker),
+        onToggle: (event) => {
+          if (event.target.open) state.openStocks.add(stock.ticker);
+          else state.openStocks.delete(stock.ticker);
+        },
+      },
+      heldSummary(stock, priced && total > 0 ? (stock.marketValue / total) * 100 : null),
+      heldDetail(stock)))),
+    !showingBaht() && state.rate && rateNote());
+}
+
+const analysisButton = (stock) => h('button', {
+  class: 'link-button',
+  type: 'button',
+  onClick: () => openAnalysis(stock.ticker),
+}, icon('analyze'), t('analysis.open'));
 
 function stockAmounts(stock) {
-  if (stock.fromHolding) {
-    const hasPrice = stock.unrealized !== null;
-    const exact = hasPrice ? signedExact(stock.unrealizedUsd) : exactMoney(stock.totalCost);
-    const baht = hasPrice ? signedShown(stock.unrealized) : shown(stock.costLeft);
-    return [
-      h('span', { class: `row-amount ${hasPrice ? toneOf(stock.unrealized) : ''}` },
-        showingBaht() ? baht : exact),
-      showingBaht() && h('span', { class: 'row-subtitle' }, exact),
-      h('span', { class: 'row-subtitle' }, t(hasPrice ? 'stock.unrealized' : 'stock.invested')),
-      stock.realized !== null && h('span', { class: `row-amount small ${toneOf(stock.realized)}` },
-        signedShown(stock.realized)),
-      stock.realized !== null && h('span', { class: 'row-subtitle' }, t('stock.realized')),
-    ];
-  }
-
   const hasProfit = stock.realized !== null;
   return [
     h('span', { class: `row-amount ${hasProfit ? toneOf(stock.realized) : ''}` },
@@ -767,33 +846,21 @@ function stockAmounts(stock) {
 
 function stockRow(stock) {
   const trades = t('stock.trades', { bought: shown(stock.bought), sold: shown(stock.sold) });
-  const usesTradeShares = stock.exact && !stock.fromHolding;
+  const usesTradeShares = stock.exact;
 
   return h('li', { class: 'row stock-row' },
     monogram(stock.ticker),
     h('div', { class: 'row-main' },
       h('span', { class: 'row-title' }, stock.ticker),
-      stock.fromHolding && h('span', { class: 'row-subtitle strong' }, heldFacts(stock)),
-      stock.fromHolding && h('span', { class: 'row-subtitle' }, priceFacts(stock)),
-      stock.fromHolding && showingBaht() && h('span', { class: 'row-subtitle' }, bahtFacts(stock)),
       h('span', { class: 'row-subtitle' }, trades),
       usesTradeShares && stock.sharesHeld > 0 && h('span', { class: 'row-subtitle' },
         t('stock.sharesHeld', { shares: shareText(stock.sharesHeld) })),
       stock.oversold && h('span', { class: 'row-warning' },
         icon('alert'), t('stock.oversold')),
-      stock.outdated && h('span', { class: 'row-warning' },
-        icon('alert'), t('stock.outdated')),
-      stock.estimated && h('span', { class: 'row-subtitle' }, t('stock.estimated')),
-      stock.fromHolding && state.unknownTickers.has(stock.ticker) && h('span', { class: 'row-warning' },
-        icon('alert'), t('stock.unknown')),
       usesTradeShares
         ? h('span', { class: 'row-subtitle' }, t('stock.fromShares'))
         : statusPicker(stock),
-      h('button', {
-        class: 'link-button',
-        type: 'button',
-        onClick: () => openAnalysis(stock.ticker),
-      }, icon('analyze'), t('analysis.open'))),
+      analysisButton(stock)),
     h('div', { class: 'row-end' }, stockAmounts(stock)));
 }
 
@@ -859,6 +926,8 @@ function renderStocks() {
   const stocks = state.summary.stocks.filter(
     (stock) => state.stockFilter === 'all' || stock.status === state.stockFilter,
   );
+  const held = stocks.filter((stock) => stock.fromHolding);
+  const others = stocks.filter((stock) => !stock.fromHolding);
 
   return h('div', { class: 'stack' },
     state.summary.heldCount > 0 && syncButton(),
@@ -866,9 +935,9 @@ function renderStocks() {
       state.stockFilter = filter;
     }),
     state.summary.heldCount > 0 && stockHelp(),
-    stocks.length > 0
-      ? h('ul', { class: 'card' }, stocks.map(stockRow))
-      : h('div', { class: 'card card-note' }, t('filter.empty')));
+    held.length > 0 && heldList(held),
+    others.length > 0 && h('ul', { class: 'card' }, others.map(stockRow)),
+    stocks.length === 0 && h('div', { class: 'card card-note' }, t('filter.empty')));
 }
 
 const tradePeriod = () => ({
@@ -1236,6 +1305,54 @@ function renderAdd() {
     state.addMode === 'trade' && state.tradeDraft.length === 0 && tradeForm());
 }
 
+// Reads the picked images, then hands their text to `use`, which returns what to say.
+function imagePicker(show, use) {
+  const read = async (event) => {
+    const files = [...event.target.files];
+    event.target.value = '';
+    if (files.length === 0) return;
+
+    state.readingImages = true;
+    event.target.disabled = true;
+    show(t('image.loading'));
+    try {
+      const images = await readImages(files, (current) => {
+        show(t('image.reading', { current, total: files.length }));
+      });
+      show(use(images));
+    } catch (error) {
+      show(`${t('image.failed')} ${describeError(error)}`);
+    } finally {
+      state.readingImages = false;
+      render();
+    }
+  };
+
+  return h('label', { class: 'row row-button action' }, t('image.import'), h('input', {
+    class: 'file-input',
+    type: 'file',
+    accept: 'image/*',
+    multiple: true,
+    'aria-label': t('image.import'),
+    disabled: state.readingImages,
+    onChange: read,
+  }));
+}
+
+function useTradeImages(images) {
+  const known = state.summary.stocks.map((stock) => stock.ticker);
+  const rows = readTradeRows(images.map(linesFromItems), known);
+  if (rows.length === 0) return t('tradeImage.none');
+
+  const ready = rows.map((entry) => reviewedRow(entry).row).filter(Boolean);
+  const saved = findDuplicates(ready, state.transactions)
+    .filter((found) => found?.kind === 'same').length;
+  if (saved === rows.length) return t('tradeImage.allSaved', { count: saved });
+
+  state.tradeDraft = rows;
+  return plural('tradeImage.read', rows.length);
+}
+
 function tradeImport() {
   const note = h('p', {
     class: 'row-warning holding-note',
@@ -1249,54 +1366,35 @@ function tradeImport() {
     note.hidden = !text;
   };
 
-  const importImages = async (event) => {
-    const files = [...event.target.files];
-    event.target.value = '';
-    if (files.length === 0) return;
+  return section(null, h('div', { class: 'card' }, note, imagePicker(show, useTradeImages)),
+    t('tradeImage.overlap'));
+}
 
-    state.readingImages = true;
-    event.target.disabled = true;
-    show(t('image.loading'));
-    try {
-      const images = await readTradeImages(files, (current) => {
-        show(t('image.reading', { current, total: files.length }));
-      });
-      const known = state.summary.stocks.map((stock) => stock.ticker);
-      const rows = readTradeRows(images, known);
-      if (rows.length === 0) {
-        show(t('tradeImage.none'));
-        return;
-      }
+const HOLDING_FIELDS = ['ticker', 'shares', 'perShare', 'total', 'unrealized'];
 
-      const ready = rows.map((entry) => reviewedRow(entry).row).filter(Boolean);
-      const saved = findDuplicates(ready, state.transactions)
-        .filter((found) => found?.kind === 'same').length;
-      if (saved === rows.length) {
-        show(t('tradeImage.allSaved', { count: saved }));
-        return;
-      }
+// Rows join what's already in the form, so a second set of images can complete the
+// first. The same stock read again takes the newer figures.
+function useHoldingImages(images) {
+  const known = state.summary.stocks.map((stock) => stock.ticker);
+  const { entries, closed, unseen } = readHoldingRows(
+    images.map(holdingsFromItems),
+    savedHoldings(),
+    known,
+  );
+  if (entries.length === 0 && closed.length === 0) return t('holdingImage.none');
 
-      state.tradeDraft = rows;
-      state.tradeNote = plural('tradeImage.read', rows.length);
-    } catch (error) {
-      show(`${t('image.failed')} ${describeError(error)}`);
-    } finally {
-      state.readingImages = false;
-      render();
-    }
-  };
+  const read = new Set(entries.map((entry) => entry.ticker));
+  const kept = state.holdingDraft.filter((entry) => HOLDING_FIELDS.some((field) => entry[field])
+    && !read.has(entry.ticker.toUpperCase()));
+  state.holdingDraft = [...kept, ...entries];
+  const inForm = new Set(kept.map((entry) => entry.ticker.toUpperCase()));
+  const waiting = closed.filter((ticker) => !inForm.has(ticker));
 
-  return section(null, h('div', { class: 'card' },
-    note,
-    h('label', { class: 'row row-button action' }, t('image.import'), h('input', {
-      class: 'file-input',
-      type: 'file',
-      accept: 'image/*',
-      multiple: true,
-      'aria-label': t('image.import'),
-      disabled: state.readingImages,
-      onChange: importImages,
-    }))), t('tradeImage.overlap'));
+  return [
+    plural('holdingImage.read', entries.length),
+    waiting.length > 0 && t('holdingImage.closed', { tickers: waiting.join(', ') }),
+    unseen > 0 && plural('holdingImage.unseen', unseen),
+  ].filter(Boolean).join(' ');
 }
 
 const CHECK_TEXT = {
@@ -1304,6 +1402,7 @@ const CHECK_TEXT = {
   date: () => t('tradeImage.checkDate'),
   ticker: () => t('tradeImage.checkTicker'),
   figures: () => t('holdings.checkFigures'),
+  result: () => t('holdings.checkResult'),
 };
 
 const checksOf = (row) => (row.dataset.checks || '').split(' ').filter(Boolean);
@@ -1981,9 +2080,11 @@ function holdingsForm() {
   showWaiting(list, save, t('holdings.save'));
 
   return h('form', { class: 'stack', onSubmit: submit, onInput: saveDraft },
+    section(null, h('div', { class: 'card' }, imagePicker(show, useHoldingImages)),
+      t('holdingImage.hint')),
     section(null, h('div', { class: 'card' },
-      list,
       note,
+      list,
       h('button', { class: 'row row-button action', type: 'button', onClick: addRow }, t('holdings.add'))),
     t('holdings.footer')),
     section(null, h('div', { class: 'card' },
@@ -3040,7 +3141,7 @@ async function openApp(session) {
     await openAccount(createSupabaseAccount(state.client, session.user.id));
     state.animate = true;
     render();
-    if (showingBaht()) freshenRate();
+    freshenRate();
     return true;
   } catch (error) {
     renderLogin(describeError(error));
@@ -3056,7 +3157,7 @@ async function start() {
   if (isDemo) {
     await openAccount(createDemoAccount(demoData));
     render();
-    if (showingBaht()) freshenRate();
+    freshenRate();
     return;
   }
 

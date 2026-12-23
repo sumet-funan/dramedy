@@ -2,8 +2,6 @@
 // runs in a worker (ocr-worker.js), and its engine and models are large, so they
 // only load when someone picks an image.
 
-import { linesFromItems } from './trade-screen.js';
-
 function readOne(worker, id, bitmap) {
   return new Promise((resolve, reject) => {
     const listen = ({ data }) => {
@@ -17,9 +15,10 @@ function readOne(worker, id, bitmap) {
   });
 }
 
-// Returns what each screenshot's rows say. Making sense of it is left to
-// trade-screen.js, so that part can be tested without images.
-export async function readTradeImages(files, onProgress) {
+// Returns the text found in each screenshot and where it was. Making sense of it is
+// left to trade-screen.js and holding-screen.js, so that part can be tested without
+// images.
+export async function readImages(files, onProgress) {
   const worker = new Worker(new URL('./ocr-worker.js', import.meta.url), { type: 'module' });
   const failed = new Promise((_, reject) => {
     worker.addEventListener('error', (event) => {
@@ -33,7 +32,7 @@ export async function readTradeImages(files, onProgress) {
       onProgress(index + 1);
       const bitmap = await createImageBitmap(file);
       const read = await Promise.race([readOne(worker, index, bitmap), failed]);
-      images.push(linesFromItems(read.items));
+      images.push(read.items);
     }
     return images;
   } finally {

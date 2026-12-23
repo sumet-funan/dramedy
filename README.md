@@ -55,12 +55,21 @@ as checked.
 
 ## Holdings
 
-Holdings are typed in from the broker's list of each stock: outstanding shares, cost
+Holdings are typed in, or read from screenshots, of the broker's list of each stock: outstanding shares, cost
 per share, total cost and amount. Amount is the broker's "มูลค่า" line, which is the
 gain or loss. A blank total cost is worked out from the shares and cost per share.
 Typed figures are kept and shown with every digit, never rounded.
 Full figures are dated with the time they were true, so later trades carry on from
 them. An amount on its own only changes the price.
+
+Screenshots of the broker's US stocks page are read by the same reader. A stock has to
+be opened there first, because a closed row leaves out its share count. A closed row is
+still enough for a new result when the cost behind it is the one already saved.
+Otherwise the page names the stocks to open and photograph again. The figures on each
+stock have to add up, and any that don't are marked for checking.
+
+Stocks lists what's held as the broker does: value, share of the total, and gain or
+loss, with the rest inside each stock.
 
 ## Backups
 

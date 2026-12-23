@@ -309,7 +309,7 @@ const MIXED_TICKER = /(?<![A-Za-z])[A-Z]+[a-z][A-Z]+(?![A-Za-z])/g;
 const toThaiTitle = (title) => ENGLISH_TITLES
   .reduce((text, [english, thai]) => text.replace(english, thai), title);
 
-function boxOf({ poly, text, score }) {
+export function boxOf({ poly, text, score }) {
   const xs = poly.map((point) => point[0]);
   const ys = poly.map((point) => point[1]);
   return {

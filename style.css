@@ -1258,10 +1258,6 @@ label.row:focus-within {
 }
 
 /* Holdings */
-.row-subtitle.strong {
-  color: var(--ink-2);
-}
-
 .row-amount.small {
   margin-top: 4px;
   font-size: 15px;
@@ -2128,4 +2124,128 @@ label.row:focus-within {
 
 .stack.tight {
   gap: 10px;
+}
+
+/* Held stocks, laid out like the broker's own list */
+.held-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto 98px;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+}
+
+.held-head {
+  grid-template-columns: minmax(0, 1fr) auto 98px;
+  padding-bottom: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.held-head span:not(:first-child) {
+  text-align: right;
+}
+
+.held + .held {
+  border-top: 0.5px solid var(--separator);
+}
+
+.held summary {
+  display: block;
+  cursor: pointer;
+  list-style: none;
+}
+
+.held summary::-webkit-details-marker {
+  display: none;
+}
+
+.held summary:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: -2px;
+}
+
+.held-name,
+.held-figure {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.held-figure {
+  justify-items: end;
+  text-align: right;
+}
+
+.held-row .row-subtitle,
+.held-gain {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.held-row .row-title,
+.held-row .row-amount {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.held-row .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.held-row .icon-alert {
+  color: var(--warn-ink);
+}
+
+.held-detail {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--fill);
+}
+
+.held-detail dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 12px;
+  margin: 0;
+}
+
+.held-detail .wide {
+  grid-column: 1 / -1;
+}
+
+.section > .card + .rate-note {
+  margin: 8px 16px 0;
+}
+
+.held-sort {
+  margin: 0 0 10px;
+}
+
+.held-detail dt {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.held-detail dd {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.held-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.held-actions > * {
+  margin-top: 0;
 }

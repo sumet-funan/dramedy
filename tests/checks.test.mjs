@@ -22,6 +22,11 @@ test('the figures doubt clears through any of its three fields', () => {
   assert.deepEqual(settleChecks(['figures'], 'unrealized'), ['figures']);
 });
 
+test('the result doubt clears through the gain or loss only', () => {
+  assert.deepEqual(settleChecks(['result'], 'unrealized'), []);
+  assert.deepEqual(settleChecks(['result'], 'total'), ['result']);
+});
+
 test('a row read from an image starts with its doubts', () => {
   assert.deepEqual(firstChecks({ checkAmount: true, checkDate: false, checkTicker: true }), ['amount', 'ticker']);
   assert.deepEqual(firstChecks({}), []);

@@ -6,6 +6,7 @@ export const CHECK_FIELDS = {
   date: ['date'],
   ticker: ['ticker'],
   figures: ['shares', 'perShare', 'total'],
+  result: ['unrealized'],
 };
 
 export const settleChecks = (checks, field) => checks
