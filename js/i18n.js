@@ -539,7 +539,7 @@ export const messages = {
     'image.reading': 'Reading image {current} of {total}…',
     'image.failed': 'Couldn’t read the image.',
 
-    'tradeImage.none': 'No trades found. Use a screenshot of the รายการ screen in Dime.',
+    'tradeImage.none': 'No trades found. Use a screenshot of the Activity (รายการ) screen in Dime.',
     'tradeImage.overlap': 'Let screenshots overlap by a row, so nothing is cut off at the edge.',
     'tradeImage.read.one': 'Read {count} row.',
     'tradeImage.read.many': 'Read {count} rows.',

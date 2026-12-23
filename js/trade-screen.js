@@ -1,6 +1,7 @@
 // Turns text read from the broker's history screen into rows. Pure, so it can be
 // tested without images. The screen lists rows newest first, with amounts in
-// English and dates in Thai such as "5 มิ.ย. 69 - 10:00:00 น.".
+// English and dates in Thai such as "5 มิ.ย. 69 - 10:00:00 น.", or, with the app set
+// to English, "5 Jun 2026 - 10:00:00 AM".
 
 import { needsTicker } from './csv.js';
 
@@ -10,6 +11,9 @@ const MONTHS = [
 // The short and long vowels look alike in this font, so they count as one.
 const shapeOf = (text) => text.replace(/[^ก-๙]/g, '').replaceAll('ี', 'ิ');
 const MONTH_SHAPES = MONTHS.map(shapeOf);
+const ENGLISH_MONTHS = [
+  'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
+];
 const FEE_TYPES = { SEC: 'fee_sec', TAF: 'fee_taf', CAT: 'fee_cat' };
 const BUDDHIST_YEARS = 543;
 
@@ -25,7 +29,9 @@ const DAY = /^\D*(\d{1,2})\s/;
 const WORDED_DAY = /^\D*?(\d{1,2})(?=\s|[ก-๙])/;
 const TIME = /(?:^|\D)(\d{2}:\d{2}:\d{2})(?!\d)/;
 const YEAR = /(\d{2})\s*-?\s*\d{2}:/;
-
+const ENGLISH_DATE = /(\d{1,2})\D{1,8}(20\d{2})(?:\D+(\d{2}):(\d{2}:\d{2})(?!\d)\s*([AP]M)?)?/i;
+// A Thai date has a two-digit year and no AM or PM.
+const LOOKS_ENGLISH = /20\d{2}\s*-|[AP]M\s*$|[A-Za-z]{3}/i;
 
 // A line such as "AAAA -12.34 USD", or null if it isn't a row. The Thai word in
 // front of a ticker reads as stray letters, as in "O0AAAA", so a ticker already
@@ -71,6 +77,33 @@ export function settleAmount(first, again) {
   };
 }
 
+// The reader sees the O of Oct as a zero, even against the day, and the u of Jul as น.
+const fixEnglishMonth = (text) => text.replace(/[0O]ct/gi, 'Oct').replace(/Jน(?=[ln])/g, 'Ju');
+
+function readEnglishMonth(text) {
+  const word = fixEnglishMonth(text).match(/[A-Za-z]{3,}/)?.[0].slice(0, 3).toLowerCase();
+  const index = ENGLISH_MONTHS.indexOf(word);
+  return index === -1 ? null : index;
+}
+
+// An English date has a full year and a 12-hour clock. Without its AM or PM the time
+// could be half a day out, so anything short of a whole date is left for checking.
+function readEnglishDate(text) {
+  const match = fixEnglishMonth(text).match(ENGLISH_DATE);
+  if (!match) return { day: null, time: null, year: null, unsure: true };
+  const [, dayText, year, hourText, rest, half] = match;
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const hasTime = hour >= 1 && hour <= 12;
+  const hour24 = (hour % 12) + (half?.toUpperCase() === 'PM' ? 12 : 0);
+  return {
+    day: day >= 1 && day <= 31 ? day : null,
+    time: hasTime ? `${String(hour24).padStart(2, '0')}:${rest}` : null,
+    year: Number(year),
+    unsure: !hasTime || !half || readEnglishMonth(text) === null,
+  };
+}
+
 // The Thai reading keeps the day apart from the month, while the digits alone give
 // the cleanest time. When the day runs into the month's letters in the digits, which
 // read as stray digits, it can't be trusted there and is left for checking. A digit
@@ -78,6 +111,8 @@ export function settleAmount(first, again) {
 // two of the same length the digits do. Two days that differ or a time only the
 // Thai reading found come back unsure.
 export function readDateLine(digits, worded = '') {
+  if (LOOKS_ENGLISH.test(digits)) return readEnglishDate(digits);
+
   const digitDay = digits.match(DAY)?.[1] ?? '';
   const wordedDay = worded.match(WORDED_DAY)?.[1] ?? '';
   const day = Number(wordedDay.length > digitDay.length ? wordedDay : digitDay);
@@ -93,6 +128,9 @@ export function readDateLine(digits, worded = '') {
 
 // The longest match wins, because มีค would otherwise pass as มค.
 export function readMonth(text) {
+  const english = readEnglishMonth(text);
+  if (english !== null) return english;
+
   const letters = shapeOf(text);
   const matches = MONTH_SHAPES
     .map((shape, index) => ({ shape, index }))
@@ -120,7 +158,7 @@ export function readType(thai, label, sign) {
 // A fee without its title, or a row with neither a ticker nor a title to go on, is
 // only a best guess at the type.
 function typeIsGuess(thai, label) {
-  if (FEE_TYPES[label]) return !FEE_TITLE.test(thai);
+  if (FEE_TYPES[label]) return !FEE_TITLE.test(thai) && !TRADE_TITLE.test(thai);
   return !label && !TRADE_TITLE.test(thai) && !CASH_TITLE.test(thai);
 }
 
@@ -250,7 +288,22 @@ export const SURE_TICKER_SCORE = 0.95;
 
 const READ_AMOUNT = /([-+]?\s?[\d,]+\.\d{2})\s*(U\S{0,2}D?)\s*$/;
 const MONTH_WORD = /[ก-๙]\.\s?[ก-๙]\./;
+const ENGLISH_MONTH_WORD = new RegExp(`\\d\\s?(?:${ENGLISH_MONTHS.join('|')}|0ct)`, 'i');
 const LATIN_WORD = /[A-Z][A-Z0-9.-]*/g;
+
+// English titles are put into the Thai words the rest of this file goes by. The case
+// matters, since tickers are all capitals. The last entry is the word under a title.
+const ENGLISH_TITLES = [
+  [/Withholding|Tax/g, ' ภาษี '],
+  [/Dividend/g, ' เงินปันผล '],
+  [/Buy/g, ' ซื้อ '],
+  [/Sell/g, ' ขาย '],
+  [/Exchange/g, ' แลกเงิน '],
+  [/Fee/g, ' ค่าธรรมเนียม '],
+  [/Deduct|Receive|Transfer-(?:in|out)/g, ' '],
+];
+const toThaiTitle = (title) => ENGLISH_TITLES
+  .reduce((text, [english, thai]) => text.replace(english, thai), title);
 
 function boxOf({ poly, text, score }) {
   const xs = poly.map((point) => point[0]);
@@ -265,7 +318,8 @@ function boxOf({ poly, text, score }) {
   };
 }
 
-const isDate = (text) => TIME.test(text) || MONTH_WORD.test(text) || /\d{1,2}:\d{2}/.test(text);
+const isDate = (text) => TIME.test(text) || MONTH_WORD.test(text)
+  || ENGLISH_MONTH_WORD.test(text) || /\d{1,2}:\d{2}/.test(text);
 
 // Groups the text boxes the reader found into the broker's rows. Each row hangs off
 // its amount, on the right: the title is to its left, starting on the same line and
@@ -300,7 +354,9 @@ export function linesFromItems(items) {
         && box.y0 >= amount.y0 - height * 0.8 && (box.y0 + box.y1) / 2 < titleEnd)
       .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
 
-    const title = [before, ...titles.map((box) => box.text)].filter(Boolean).join(' ');
+    const title = toThaiTitle([before, ...titles.map((box) => box.text)].filter(Boolean).join(' '));
+    // Small letters left over are an English title not seen before, or a misread one.
+    const oddTitle = /[a-z]/.test(title);
     const titleScore = Math.min(before ? amount.score : 1, ...titles.map((box) => box.score));
     const ticker = title.match(LATIN_WORD)?.at(-1) ?? '';
     const amountText = `${figure.replace(/\s/g, '')} USD`;
@@ -313,9 +369,9 @@ export function linesFromItems(items) {
       digits: dateText,
       month: dateText,
       thai: title.replace(/\s/g, ''),
-      doubtAmount: amount.score < SURE_SCORE || unit !== 'USD',
+      doubtAmount: amount.score < SURE_SCORE || unit !== 'USD' || oddTitle,
       doubtDate: Boolean(date) && date.score < SURE_SCORE,
-      doubtTicker: Boolean(ticker) && titleScore < SURE_SCORE,
+      doubtTicker: Boolean(ticker) && (titleScore < SURE_SCORE || oddTitle),
     };
   });
 }

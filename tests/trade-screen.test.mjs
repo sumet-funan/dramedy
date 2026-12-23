@@ -434,3 +434,72 @@ test('leaves the word under a title, month headings and icons out of the title',
   ]);
   assert.deepEqual(lines.map((line) => line.thai), ['เงินปันผลAAAA', 'ซื้อAAAA']);
 });
+
+test('reads an English date with its 12-hour clock', () => {
+  const timeOf = (text) => readDateLine(text, text).time;
+  assert.deepEqual(readDateLine('5 Jun 2026 - 01:02:03 PM'), {
+    day: 5, time: '13:02:03', year: 2026, unsure: false,
+  });
+  assert.equal(timeOf('5 Jun 2026 - 12:02:03 AM'), '00:02:03');
+  assert.equal(timeOf('5 Jun 2026 - 12:02:03 PM'), '12:02:03');
+  assert.equal(timeOf('5Jun2026-01:02:03AM'), '01:02:03');
+  assert.equal(readDateLine('5 Jun 2026 - 01:02:03').unsure, true);
+  assert.equal(readDateLine('5 Jun 2026').time, null);
+  assert.equal(readMonth('5 Jun 2026 - 01:02:03 PM'), 5);
+
+  // Oct and Jul as the reader gets them.
+  assert.equal(timeOf('5 0ct 2026 - 01:02:03 PM'), '13:02:03');
+  assert.equal(readDateLine('250ct 2026 - 01:02:03 PM').day, 25);
+  assert.equal(readMonth('250ct 2026 - 01:02:03 PM'), 9);
+  assert.equal(timeOf('5 Jนl 2026 - 01:02:03 PM'), '13:02:03');
+  assert.equal(readMonth('5 Jนl 2026 - 01:02:03 PM'), 6);
+
+  // A 12-hour time must never pass as a sure 24-hour one.
+  for (const text of ['5 Xyz 2026 - 01:02:03 PM', '5 Jun 202 - 01:02:03 PM', '01:02:03 PM']) {
+    assert.equal(readDateLine(text, text).unsure, true, text);
+  }
+});
+
+test('reads rows from the English screen', () => {
+  const row = (y, title, amount, date, under = 'Deduct') => [
+    box(title, 256, y, 480, y + 55),
+    box(`${amount} USD`, 900, y, 1138, y + 52),
+    box(under, 258, y + 76, 401, y + 122),
+    box(date, 707, y + 76, 1140, y + 118),
+  ];
+  const lines = linesFromItems([
+    box('This month', 67, 819, 314, 868),
+    ...row(960, 'Buy AAAA', '-12.34', '9 Jun 2026 - 10:11:12 PM'),
+    ...row(1200, 'Sell CAT', '+1,234.56', '8 Jun 2026 - 12:11:12 AM', 'Receive'),
+    ...row(1400, 'SEC Fee', '-0.01', '7 Jun 2026 - 07:08:09 AM'),
+    ...row(1600, 'Dividend BBBB', '+1.23', '6 Jun 2026 - 07:08:09 AM', 'Receive'),
+    box('Dividend Withholding', 257, 1800, 728, 1868),
+    box('-0.12 USD', 920, 1805, 1140, 1860),
+    box('Tax BBBB', 261, 1872, 491, 1925),
+    box('Deduct', 259, 1945, 401, 1991),
+    box('6 Jun 2026 - 07:08:01 AM', 706, 1943, 1140, 1992),
+    box('May 2026', 67, 2040, 314, 2090),
+    ...row(2150, 'Exchange', '-10.00', '6 May 2026 - 01:02:03 PM', 'Transfer-out'),
+    ...row(2350, 'Exchange', '+20.00', '5 May 2026 - 01:02:03 PM', 'Transfer-in'),
+  ]);
+  const rows = readTradeRows([lines], []);
+  assert.deepEqual(rows.map((r) => [r.type, r.ticker, r.amount, r.date]), [
+    ['buy', 'AAAA', 12.34, '2026-06-09T22:11:12'],
+    ['sell', 'CAT', 1234.56, '2026-06-08T00:11:12'],
+    ['fee_sec', '', 0.01, '2026-06-07T07:08:09'],
+    ['dividend', 'BBBB', 1.23, '2026-06-06T07:08:09'],
+    ['withholding', 'BBBB', 0.12, '2026-06-06T07:08:01'],
+    ['fx_out', '', 10, '2026-05-06T13:02:03'],
+    ['fx_in', '', 20, '2026-05-05T13:02:03'],
+  ]);
+  assert.equal(rows.some((r) => r.checkAmount || r.checkDate || r.checkTicker), false);
+});
+
+test('marks an English title it does not know', () => {
+  const [line] = linesFromItems([
+    box('Something AAAA', 256, 960, 560, 1015),
+    box('+1.23 USD', 900, 960, 1138, 1012),
+    box('5 Jun 2026 - 01:02:03 PM', 707, 1036, 1140, 1078),
+  ]);
+  assert.equal(line.doubtAmount, true);
+});
