@@ -23,6 +23,9 @@ import { analyzeLynch, LYNCH } from './lynch.js';
 import { analyzeMiller, MILLER } from './miller.js';
 import { analyzeMinervini } from './minervini.js';
 import { analyzeWeinstein } from './weinstein.js';
+import {
+  closesFrom, dayChange, dayPercent, forgetCloses, saveCloses, savedCloses,
+} from './day-change.js';
 import { readHoldingRows, holdingsFromItems } from './holding-screen.js';
 import { readImages } from './ocr.js';
 import { rsLine, sma } from './indicators.js';
@@ -155,6 +158,7 @@ const state = {
   view: 'overview',
   stockFilter: 'all',
   stockHelpOpen: false,
+  closes: isDemo ? {} : savedCloses(),
   heldSort: 'value',
   openStocks: new Set(),
   addMode: 'trade',
@@ -777,6 +781,7 @@ function heldSummary(stock, weight) {
 
 // The figures stay in USD, exact, because they are what Dime lists.
 function heldDetail(stock) {
+  const day = dayPercent(stock, state.closes);
   const priced = stock.priceUpdatedAt
     && t('held.priceOn', { day: formats.day.format(new Date(stock.priceUpdatedAt)) });
 
@@ -784,6 +789,7 @@ function heldDetail(stock) {
     h('dl', {},
       heldFigure(t('held.shares'), shareText(stock.sharesHeld)),
       heldFigure(t('held.price'), stock.price === null ? '—' : priceText(stock.price),
+        day !== null && h('span', { class: toneOf(day) }, t('held.day', { percent: gainText(day) })),
         stock.price === null ? t('stock.noPrice') : priced),
       heldFigure(t('held.perShare'), exactMoney(costPerShare(stock))),
       heldFigure(t('held.total'), exactMoney(stock.totalCost),
@@ -883,7 +889,7 @@ function syncPrices(event) {
       state.summary.stocks.filter((stock) => stock.fromHolding).map((stock) => stock.ticker),
     );
     const {
-      prices, failed, missing = [], usdThb,
+      prices, previous, failed, missing = [], usdThb,
     } = await state.store.fetchPrices();
     rememberRate(usdThb);
     // Kept until the page closes, because a ticker's name isn't saved anywhere.
@@ -893,6 +899,8 @@ function syncPrices(event) {
     const changes = Object.entries(prices).map(([ticker, price]) => ({ ticker, price }));
     if (changes.length === 0) throw new Error(t('sync.none'));
     await state.store.setPrices(changes);
+    state.closes = closesFrom(prices, previous);
+    if (!isDemo) saveCloses(state.closes);
     return { updated: changes.length, failed };
   }, ({ updated, failed }) => [
     plural('sync.done', updated),
@@ -929,6 +937,52 @@ function stockHelp() {
   h('p', { class: 'help-sum' }, t('help.sum')));
 }
 
+const summaryLine = (label, tone, value) => h('div', { class: 'assets-line' },
+  h('span', {}, label),
+  h('span', { class: `assets-result ${tone}` },
+    tone && icon(tone === 'gain' ? 'up' : 'down'), value));
+
+// What everything held is worth, laid out as at the top of Dime's own list. It
+// covers the whole portfolio, whichever filter the list below is on.
+function assetSummary() {
+  const s = state.summary;
+  const held = s.stocks.filter((stock) => stock.fromHolding);
+  const priced = held.filter((stock) => stock.marketValue !== null);
+  if (priced.length === 0) return null;
+
+  const cost = priced.reduce((sum, stock) => sum + stock.totalCost, 0);
+  const latest = priced.map((stock) => stock.priceUpdatedAt).filter(Boolean).sort().at(-1);
+  const other = otherCurrency(s.marketValue);
+  const day = dayChange(priced, state.closes);
+  const gain = [
+    cost > 0 && gainText((s.unrealized / 100 / cost) * 100),
+    `(${signedShown(s.unrealized)})`,
+  ].filter(Boolean).join(' ');
+
+  return h('section', { class: 'card assets' },
+    h('div', { class: 'assets-label' },
+      h('h2', {}, t('assets.title')),
+      latest && h('span', {}, `(${formats.date.format(new Date(latest))})`)),
+    h('div', { class: 'assets-value' }, shown(s.marketValue)),
+    h('div', { class: 'assets-line quiet' },
+      h('span', {}, other ?? ''),
+      state.rate && h('span', {}, t('assets.rate', { rate: rateText(state.rate.rate) }))),
+    h('div', { class: 'assets-line quiet' },
+      h('span', {}, t('assets.cost', { cost: shown(Math.round(cost * 100)) }))),
+    h('div', { class: 'assets-results' },
+      day.percent === null
+        ? summaryLine(t('assets.day'), '', '—')
+        : summaryLine(t('assets.day'), toneOf(day.percent), gainText(day.percent)),
+      summaryLine(t('assets.gain'), toneOf(s.unrealized), gain)),
+    day.percent === null && h('p', { class: 'row-subtitle' }, t('assets.dayNeedsSync')),
+    day.percent !== null && day.counted < priced.length && h('p', { class: 'row-subtitle' },
+      t('assets.dayPartly', { count: day.counted, total: priced.length })),
+    priced.length < held.length && h('p', { class: 'row-warning' }, icon('alert'),
+      t('assets.unpriced', {
+        tickers: held.filter((stock) => !priced.includes(stock)).map((stock) => stock.ticker).join(', '),
+      })));
+}
+
 function renderStocks() {
   const stocks = state.summary.stocks.filter(
     (stock) => state.stockFilter === 'all' || stock.status === state.stockFilter,
@@ -937,6 +991,7 @@ function renderStocks() {
   const others = stocks.filter((stock) => !stock.fromHolding);
 
   return h('div', { class: 'stack' },
+    assetSummary(),
     state.summary.heldCount > 0 && syncButton(),
     segmented(t('filter.label'), STOCK_FILTERS, state.stockFilter, (filter) => t(`filter.${filter}`), (filter) => {
       state.stockFilter = filter;
@@ -3176,7 +3231,11 @@ function renderMore() {
       h('button', {
         class: 'row row-button action destructive',
         type: 'button',
-        onClick: () => state.client.auth.signOut(),
+        onClick: () => {
+          state.closes = {};
+          forgetCloses();
+          state.client.auth.signOut();
+        },
       }, t('account.signOut')))));
 }
 

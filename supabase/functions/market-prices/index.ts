@@ -1,5 +1,5 @@
-// Returns the latest market price of each stock the signed-in owner holds, and the
-// latest USD/THB rate. The tickers come from the database under the caller's own
+// Returns the latest market price of each stock the signed-in owner holds, the close
+// of the trading day before it, and the latest USD/THB rate. The tickers come from the database under the caller's own
 // token, so row level security decides who gets an answer. Tickers typed before
 // they're saved can be looked up too, but only by a signed-in owner, a few at a
 // time, and only in the shape of a ticker, so this can't be used as an open proxy.
@@ -103,6 +103,7 @@ async function lookUp(tickers: string[]) {
 async function prices(tickers: string[]) {
   const [results, rate] = await Promise.all([usStocks(tickers), usdThb()]);
   const found: Record<string, number> = {};
+  const previous: Record<string, number> = {};
   const missing: string[] = [];
   const failed: string[] = [];
   tickers.forEach((ticker, index) => {
@@ -110,9 +111,12 @@ async function prices(tickers: string[]) {
     const price = result && result !== 'missing' ? Number(result.meta.regularMarketPrice) : 0;
     if (price > 0) found[ticker] = price;
     else failed.push(ticker);
+    // Asked for one day, this is the close of the trading day before.
+    const close = price > 0 ? Number((result as { meta: Meta }).meta.chartPreviousClose) : 0;
+    if (close > 0) previous[ticker] = close;
     if (result === 'missing') missing.push(ticker);
   });
-  return { prices: found, failed, missing, usdThb: rate };
+  return { prices: found, previous, failed, missing, usdThb: rate };
 }
 
 Deno.serve(async (request) => {

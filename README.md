@@ -68,6 +68,10 @@ still enough for a new result when the cost behind it is the one already saved.
 Otherwise the page names the stocks to open and photograph again. The figures on each
 stock have to add up, and any that don't are marked for checking.
 
+Stocks opens with what everything held is worth, its cost, and how far it has moved.
+The change from the previous day needs the close before the latest price, which comes
+with a price sync and is kept in the browser beside that price.
+
 Stocks lists what's held as the broker does: value, share of the total, and gain or
 loss, with the rest inside each stock.
 

@@ -284,6 +284,8 @@ export function createDemoStore({ transactions, statuses, holdings }) {
       });
       return {
         prices: Object.fromEntries(prices),
+        previous: Object.fromEntries(prices.map(([ticker, price]) => (
+          [ticker, Math.round(price * 98) / 100]))),
         failed: [],
         missing: [],
         usdThb: await this.fetchRate(),

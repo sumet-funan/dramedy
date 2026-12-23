@@ -2185,6 +2185,73 @@ label.row:focus-within {
   gap: 10px;
 }
 
+/* What everything held is worth */
+.assets {
+  display: grid;
+  gap: 6px;
+  padding: 18px 16px;
+}
+
+.assets-label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: baseline;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.assets-label h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.assets-value {
+  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: clamp(32px, 10vw, 42px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.assets-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.assets-line.quiet {
+  color: var(--ink-3);
+}
+
+.assets-results {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--separator);
+}
+
+.assets-result {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.assets-result .icon {
+  width: 16px;
+  height: 16px;
+}
+
 /* Held stocks, laid out like the broker's own list */
 .held-row {
   display: grid;
