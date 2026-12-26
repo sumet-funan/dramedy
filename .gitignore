@@ -2,7 +2,7 @@
 *.jpg
 *.jpeg
 *.png
-!apple-touch-icon.png
+!icons/*.png
 *.csv
 dramedy-backup*.json
 private/

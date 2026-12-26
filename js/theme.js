@@ -33,6 +33,9 @@
     if (!page) return;
     page.dataset.palette = palette;
     page.dataset.theme = mode === 'auto' ? (deviceDark?.matches ? 'dark' : 'light') : mode;
+    // A home screen keeps the icon it was given when the app was added there.
+    document.querySelector('link[rel="icon"]')?.setAttribute('href', `icons/${palette}.svg`);
+    document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', `icons/${palette}.png`);
     // The browser's own bar takes the colour of the sky.
     const sky = getComputedStyle(page).getPropertyValue('--sky-top').trim();
     if (sky) {

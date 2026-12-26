@@ -74,6 +74,14 @@ test('every palette and mode has a name', () => {
   for (const id of [...theme.palettes, ...theme.modes]) assert.ok(messages.en[`theme.${id}`], id);
 });
 
+test('every palette has its own icon, in both forms', () => {
+  for (const id of theme.palettes) {
+    assert.match(read(`icons/${id}.svg`), /^<svg /, id);
+    const png = readFileSync(new URL(`../icons/${id}.png`, import.meta.url));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [180, 180], id);
+  }
+});
+
 test('an unknown choice is ignored', () => {
   theme.setPalette('sea');
   theme.setPalette('nope');
